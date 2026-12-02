@@ -1,0 +1,30 @@
+# gato-relay configuration. Copy to /etc/gato/relay.toml (mode 640, owner root:gato).
+
+# Address the HTTP API listens on. nginx proxies /v1/ to it; keep it on loopback.
+listen = "127.0.0.1:8080"
+
+# Postgres on localhost. With peer auth over the Unix socket:
+#   database_url = "postgres:///gato?host=/var/run/postgresql"   (Linux)
+#   database_url = "postgres:///gato?host=/tmp"                   (Homebrew on macOS)
+database_url = "postgres://gato@localhost/gato"
+db_max_connections = 3
+
+# Created by `gato-relay gen-keys` (mode 600). Never commit or log them.
+psk_path = "/etc/gato/psk"
+master_key_path = "/etc/gato/master.key"
+
+# Used by `gato-relay pair` when --url is not given.
+public_url = "https://mail.moscoso.dev"
+
+# error | warn | info | debug | trace. Secrets, senders and subjects are never logged.
+log_level = "info"
+
+[apns]
+# Token-based auth key from developer.apple.com → Certificates, IDs & Profiles → Keys.
+key_path = "/etc/gato/AuthKey_XXXXXXXXXX.p8"
+key_id = "XXXXXXXXXX"
+team_id = "YYYYYYYYYY"
+
+# Test-only switches. Leave this section out in production.
+# [testing]
+# accept_invalid_imap_certs = true   # only for the self-signed Dovecot in infra/test

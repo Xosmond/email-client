@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  ALTERNATIVE (no Docker). The primary deployment is infra/docker/ (see infra/README.md §A).
+  macOS alternative to the systemd unit.
+  Install: sudo cp dev.moscoso.gato-relay.plist /Library/LaunchDaemons/
+           sudo chown root:wheel /Library/LaunchDaemons/dev.moscoso.gato-relay.plist
+           sudo launchctl bootstrap system /Library/LaunchDaemons/dev.moscoso.gato-relay.plist
+  Replace TU_USUARIO with the macOS account that owns /etc/gato (see infra/README.md).
+  launchd has no hard memory cap like systemd's MemoryMax.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.moscoso.gato-relay</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/gato-relay</string>
+        <string>-c</string>
+        <string>/etc/gato/relay.toml</string>
+        <string>serve</string>
+    </array>
+    <key>UserName</key>
+    <string>TU_USUARIO</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>Umask</key>
+    <integer>63</integer>
+    <key>StandardOutPath</key>
+    <string>/usr/local/var/log/gato-relay.log</string>
+    <key>StandardErrorPath</key>
+    <string>/usr/local/var/log/gato-relay.log</string>
+</dict>
+</plist>

@@ -1,0 +1,67 @@
+[package]
+name = "gato-relay"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Push-notification relay for the Gato email client"
+publish = false
+
+[[bin]]
+name = "gato-relay"
+path = "src/main.rs"
+
+[lib]
+name = "gato_relay"
+path = "src/lib.rs"
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "net", "time", "signal", "sync", "io-util"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+# IMAP + TLS (rustls with ring, Mozilla roots; no OpenSSL)
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+mail-parser = { version = "0.11", default-features = false }
+
+# HTTP server
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+
+# Postgres (runtime queries only; no live DB needed to build)
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "migrate", "macros"] }
+
+# APNs + OAuth
+reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-webpki-roots"] }
+jsonwebtoken = { version = "9", default-features = false, features = ["use_pem"] }
+
+# Crypto
+hmac = "0.12"
+sha2 = "0.10"
+hkdf = "0.12"
+subtle = "2.6"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"] }
+getrandom = "0.2"
+base64 = "0.22"
+hex = "0.4"
+
+# Misc
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+uuid = { version = "1", default-features = false, features = ["std", "serde"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
+qrcode = { version = "0.14", default-features = false }
+
+[dev-dependencies]
+tower = { version = "0.5", default-features = false, features = ["util"] }
+http-body-util = "0.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+opt-level = 3

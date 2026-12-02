@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Relay y push</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4F46E5}a:hover{color:#3730A3}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F5F5F7; color: #15171C; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 50px 16px 0; box-sizing: border-box">
+  <div style="display: flex; align-items: center; height: 40px">
+    <a href="Buzones.dc.html" style="display: flex; align-items: center; gap: 1px; color: #4F46E5; text-decoration: none; font-size: 16px; min-height: 44px; margin-left: -6px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+      Buzones
+    </a>
+  </div>
+  <h1 style="margin: 2px 0 12px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15">Relay de push</h1>
+
+  <div style="background: #FFFFFF; border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 12px">
+    <span style="width: 40px; height: 40px; flex: none; border-radius: 12px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+    </span>
+    <span style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+      <span style="font-size: 16px; font-weight: 700">Conectado</span>
+      <span style="font-size: 12px; color: #62666F">4 vigilantes activos · último aviso hace 3 min</span>
+    </span>
+  </div>
+
+  <h2 style="margin: 16px 4px 6px; font-size: 12px; font-weight: 600; color: #62666F">Conexión</h2>
+  <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden; padding-left: 14px">
+    <div style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 14px; border-bottom: 1px solid #EFF0F2">
+      <span style="flex: 1; font-size: 14px">Dirección</span>
+      <span style="font-size: 13px; color: #62666F">gato.tudominio.com</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding-right: 8px">
+      <span style="flex: 1; font-size: 14px">Secreto compartido</span>
+      <span style="font-size: 13px; color: #62666F; letter-spacing: 0.1em">••••••</span>
+      <button style="display: flex; align-items: center; gap: 5px; border: 0; border-radius: 8px; background: #EEF0FF; color: #3730A3; font: 600 12.5px Inter, system-ui, sans-serif; height: 30px; padding: 0 9px">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h2v2h-2z M19 19h2v2h-2z M15 19h2 M19 15h2"/></svg>
+        Escanear
+      </button>
+    </div>
+  </div>
+
+  <h2 style="margin: 16px 4px 6px; font-size: 12px; font-weight: 600; color: #62666F">Vigilantes</h2>
+  <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden; padding-left: 12px">
+    <sc-for list="{{watchers}}" as="w" hint-placeholder-count="4">
+      <div style="display: flex; align-items: center; gap: 11px; min-height: 46px">
+        <span style="width: 24px; height: 24px; flex: none; border-radius: 7px; background: {{w.color}}; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-hidden="true">{{w.letter}}</span>
+        <span style="flex: 1; min-height: 46px; display: flex; align-items: center; gap: 8px; padding-right: 12px; border-bottom: {{w.border}}">
+          <span style="flex: 1; font-size: 14px">{{w.name}}</span>
+          <span style="font-size: 12px; color: #62666F">{{w.detail}}</span>
+          <span style="display: flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: {{w.stateBg}}; color: {{w.stateFg}}; font-size: 11px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{w.dot}}"></span>{{w.state}}</span>
+        </span>
+      </div>
+    </sc-for>
+  </div>
+
+  <h2 style="margin: 16px 4px 6px; font-size: 12px; font-weight: 600; color: #62666F">Qué muestra el aviso</h2>
+  <div role="group" aria-label="Contenido del aviso" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; background: #E6E7EB; border-radius: 11px">
+    <sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+      <button onClick="{{m.pick}}" aria-pressed="{{m.pressed}}" style="height: 32px; border: 0; border-radius: 8px; background: {{m.bg}}; color: #15171C; font: {{m.weight}} 12.5px Inter, system-ui, sans-serif; box-shadow: {{m.shadow}}">{{m.label}}</button>
+    </sc-for>
+  </div>
+  <div style="margin-top: 10px; background: rgba(255, 255, 255, 0.9); border-radius: 18px; padding: 11px 12px; display: flex; gap: 11px; align-items: center; box-shadow: 0 6px 20px rgba(21, 23, 28, 0.08); border: 1px solid #ECEDF0">
+    <span style="width: 34px; height: 34px; flex: none; border-radius: 9px; background: #4F46E5; color: #FFFFFF; display: flex; align-items: center; justify-content: center" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2z"/><path d="M22 6l-10 7L2 6"/></svg>
+    </span>
+    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+      <span style="display: flex; justify-content: space-between; font-size: 11.5px; color: #62666F"><span>Gato · {{previewAccount}}</span><span>ahora</span></span>
+      <span style="font-size: 14px; font-weight: 600">{{previewTitle}}</span>
+      <span style="font-size: 13px; color: #3E434B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{previewBody}}</span>
+    </span>
+  </div>
+
+  <button style="margin-top: auto; margin-bottom: 32px; height: 46px; border-radius: 14px; border: 0; background: #FFFFFF; color: #4F46E5; font: 600 15px Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>
+    Enviar aviso de prueba
+  </button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const mode = (this.state && this.state.mode) || 'full';
+    const ok = { state: 'IDLE', stateBg: '#E8F7EE', stateFg: '#166534', dot: '#22C55E' };
+    const watchers = [
+      Object.assign({ name: 'Personal', letter: 'P', color: '#0284C7', detail: 'desde 7:12' }, ok),
+      Object.assign({ name: 'iCloud', letter: 'i', color: '#DB2777', detail: 'desde 7:12' }, ok),
+      Object.assign({ name: 'Trabajo', letter: 'T', color: '#EA580C', detail: 'token renovado 8:40' }, ok),
+      { name: 'Dominio', letter: 'D', color: '#16A34A', detail: 'sin IDLE', state: 'Cada 2 min', stateBg: '#FEF6E0', stateFg: '#854D0E', dot: '#EAB308' }
+    ].map((w, i, arr) => Object.assign({}, w, { border: i < arr.length - 1 ? '1px solid #EFF0F2' : '0' }));
+    const M = [['full', 'Remitente y asunto'], ['sender', 'Solo remitente'], ['none', 'Sin detalles']];
+    const modes = M.map(([id, label]) => ({
+      label,
+      pick: () => this.setState({ mode: id }),
+      pressed: id === mode ? 'true' : 'false',
+      bg: id === mode ? '#FFFFFF' : 'transparent',
+      weight: id === mode ? '600' : '500',
+      shadow: id === mode ? '0 1px 3px rgba(21,23,28,0.14)' : 'none'
+    }));
+    const preview = {
+      full: { a: 'Trabajo', t: 'Marco Díaz', b: 'Revisión del contrato Q1' },
+      sender: { a: 'Trabajo', t: 'Marco Díaz', b: 'Correo nuevo' },
+      none: { a: 'Trabajo', t: 'Correo nuevo', b: 'Abre Gato para leerlo' }
+    }[mode];
+    return { watchers, modes, previewAccount: preview.a, previewTitle: preview.t, previewBody: preview.b };
+  }
+}
+</script>
+</body>
+</html>

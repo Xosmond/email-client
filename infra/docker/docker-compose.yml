@@ -1,0 +1,106 @@
+# Production deployment of gato-relay on Docker (Docker Desktop on the Mac).
+#   cd infra/docker && docker compose up -d --build
+# Nothing is published to the host or the LAN: the only way in is the
+# Cloudflare tunnel (cloudflared → nginx:8443 → relay:8080 → postgres:5432).
+# See infra/README.md (Spanish) for the step-by-step guide.
+name: gato
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gato
+      POSTGRES_DB: gato
+      # Only the relay can reach Postgres (internal "db" network, no ports), so
+      # a password would add a secret without adding protection.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    # Low-memory settings, same as infra/postgres/gato-lowmem.conf.
+    command: >
+      postgres -c max_connections=10 -c shared_buffers=32MB -c work_mem=2MB
+               -c maintenance_work_mem=16MB -c effective_cache_size=128MB
+    # Data lives in a plain folder on the Mac's disk (not a Docker volume), so
+    # it survives `docker compose down -v`, resets of Docker Desktop and can be
+    # backed up with Time Machine. Default: infra/docker/data/postgres.
+    volumes:
+      - ${GATO_DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
+    networks: [db]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gato -d gato"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  relay:
+    build:
+      context: ../../relay
+      platforms: [linux/arm64]
+    image: gato-relay:latest
+    platform: linux/arm64
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GATO_APNS_KEY_ID: ${GATO_APNS_KEY_ID:-}
+      GATO_APNS_TEAM_ID: ${GATO_APNS_TEAM_ID:-}
+      GATO_LOG_LEVEL: ${GATO_LOG_LEVEL:-info}
+    volumes:
+      - ../../relay/config.docker.toml:/etc/gato/relay.toml:ro
+      - ./secrets/relay:/etc/gato/secrets:ro
+    networks: [db, edge]
+    expose: ["8080"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/gato-relay", "-c", "/etc/gato/relay.toml", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  nginx:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    depends_on: [relay]
+    volumes:
+      - ./nginx/gato.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./secrets/nginx:/etc/gato/certs:ro
+    networks: [edge]
+    expose: ["8443"]
+    mem_limit: 32m
+
+  # Tunnel, mode 1 (recommended): token from the Cloudflare dashboard; the
+  # public hostname / ingress is configured in the dashboard.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel-token]
+    restart: unless-stopped
+    depends_on: [nginx]
+    command: tunnel --no-autoupdate run
+    env_file:
+      - path: ./secrets/cloudflared/tunnel.env   # TUNNEL_TOKEN=...
+        required: false
+    networks: [edge]
+    mem_limit: 128m
+
+  # Tunnel, mode 2: locally managed tunnel (config.yml + credentials JSON).
+  cloudflared-config:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel-config]
+    restart: unless-stopped
+    depends_on: [nginx]
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+      - ./secrets/cloudflared:/etc/cloudflared/creds:ro
+    networks: [edge]
+    mem_limit: 128m
+
+networks:
+  # Postgres ↔ relay only; no route to the outside world.
+  db:
+    internal: true
+  # relay (IMAP/APNs egress), nginx, cloudflared.
+  edge: {}

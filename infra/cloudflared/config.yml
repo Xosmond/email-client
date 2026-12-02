@@ -1,0 +1,18 @@
+# ALTERNATIVE (no Docker). The primary deployment is infra/docker/ (see infra/README.md §A).
+# cloudflared: /etc/cloudflared/config.yml
+# Replace <TUNNEL-UUID> with the id printed by `cloudflared tunnel create gato`.
+tunnel: gato
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+
+ingress:
+  - hostname: mail.moscoso.dev
+    service: https://localhost:8443
+    originRequest:
+      # nginx serves the certificate for this name (SNI + verification).
+      originServerName: mail.moscoso.dev
+      # If nginx uses a Cloudflare Origin Certificate and cloudflared reports an
+      # unknown authority, point it at Cloudflare's Origin CA root:
+      # caPool: /etc/cloudflared/origin_ca_rsa_root.pem
+      connectTimeout: 10s
+  # Anything else: 404.
+  - service: http_status:404

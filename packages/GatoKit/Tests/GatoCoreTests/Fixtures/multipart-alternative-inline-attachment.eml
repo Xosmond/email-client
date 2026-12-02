@@ -1,0 +1,60 @@
+From: =?UTF-8?Q?Marco_D=C3=ADaz?= <marco@empresa.com>
+To: Yo <yo@empresa.com>
+Subject: =?UTF-8?B?UmV2aXNpw7NuIGRlbCBjb250cmF0byBRMQ==?=
+Date: Tue, 02 Dec 2026 07:58:00 -0600
+Message-ID: <q1-review@empresa.com>
+In-Reply-To: <q1-start@empresa.com>
+References: <q1-root@empresa.com>
+ <q1-start@empresa.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer-boundary"
+
+This is a multi-part message in MIME format.
+
+--outer-boundary
+Content-Type: multipart/related; boundary="related-boundary"; type="multipart/alternative"
+
+--related-boundary
+Content-Type: multipart/alternative; boundary="alt-boundary"
+
+--alt-boundary
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hola,
+
+Te dejo los comentarios de legal en el documento adjunto. Revisi=C3=B3n de l=
+a cl=C3=A1usula 7.
+
+Saludos,
+Marco
+--alt-boundary
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGhlYWQ+PHN0eWxlPnB7Y29sb3I6IzMzM308L3N0eWxlPjxzY3JpcHQ+YWxlcnQoMSk8
+L3NjcmlwdD48L2hlYWQ+PGJvZHk+PHA+SG9sYSw8L3A+PHA+VGUgZGVqbyBsb3MgY29tZW50YXJp
+b3MgZGUgbGVnYWwgZW4gZWwgZG9jdW1lbnRvIGFkanVudG8uIFJldmlzacOzbiBkZSBsYSBjbMOh
+dXN1bGEgNy48L3A+PGltZyBzcmM9ImNpZDpsb2dvQGdhdG8iIGFsdD0ibG9nbyI+PHA+U2FsdWRv
+cyw8YnI+TWFyY288L3A+PC9ib2R5PjwvaHRtbD4=
+--alt-boundary--
+
+--related-boundary
+Content-Type: image/png; name="logo.png"
+Content-Transfer-Encoding: base64
+Content-ID: <logo@gato>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+awAAAABJRU5ErkJggg==
+--related-boundary--
+
+--outer-boundary
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename*=utf-8''Contrato_Q1_revisi%C3%B3n.pdf
+
+JVBERi0xLjQKJSBHYXRvIHRlc3QgYXR0YWNobWVudAoxIDAgb2JqPDw+PmVuZG9iagp0cmFpbGVy
+PDw+PgolJUVPRgo=
+--outer-boundary--

@@ -1,0 +1,54 @@
+# ALTERNATIVE (no Docker). The primary deployment is infra/docker/ (see infra/README.md §A).
+# /etc/systemd/system/gato-relay.service
+[Unit]
+Description=Gato push relay (IMAP IDLE -> APNs)
+Documentation=file:///opt/gato/infra/README.md
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=gato
+Group=gato
+ExecStart=/usr/local/bin/gato-relay -c /etc/gato/relay.toml serve
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+# Memory: the relay uses ~10 MB; this is a hard ceiling, not a target.
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=64
+LimitNOFILE=1024
+UMask=0077
+
+# Hardening
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadOnlyPaths=/etc/gato
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target

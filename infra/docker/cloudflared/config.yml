@@ -1,0 +1,16 @@
+# Locally managed tunnel (profile "tunnel-config"). Mounted at /etc/cloudflared/config.yml.
+# Put the credentials file created by `cloudflared tunnel create gato` at
+# infra/docker/secrets/cloudflared/tunnel.json and the tunnel UUID below.
+tunnel: <TUNNEL-UUID>
+credentials-file: /etc/cloudflared/creds/tunnel.json
+
+ingress:
+  - hostname: mail.moscoso.dev
+    service: https://nginx:8443
+    originRequest:
+      originServerName: mail.moscoso.dev
+      # If cloudflared rejects a Cloudflare Origin Certificate ("unknown authority"),
+      # put origin_ca_rsa_root.pem in secrets/cloudflared/ and uncomment:
+      # caPool: /etc/cloudflared/creds/origin_ca_rsa_root.pem
+      connectTimeout: 10s
+  - service: http_status:404

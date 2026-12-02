@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Redactor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4F46E5}a:hover{color:#3730A3}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #FFFFFF; color: #15171C; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+  <div style="padding: 50px 14px 0; height: 96px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #EFF0F2">
+    <a href="Lector.dc.html" style="color: #4F46E5; text-decoration: none; font-size: 16px; min-height: 44px; display: flex; align-items: center">Cancelar</a>
+    <span style="font-size: 16px; font-weight: 600">Respuesta</span>
+    <a href="Main.dc.html" aria-label="Enviar" style="display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: #4F46E5; color: #FFFFFF; text-decoration: none; box-shadow: 0 6px 16px rgba(79, 70, 229, 0.32)">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+    </a>
+  </div>
+
+  <div style="display: flex; flex-direction: column; padding: 0 16px">
+    <div style="display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid #EFF0F2">
+      <span style="width: 52px; font-size: 14px; color: #62666F">De</span>
+      <button style="flex: 1; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; font: 14px Inter, system-ui, sans-serif; color: #15171C; text-align: left; min-height: 44px">
+        <span style="display: flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: #FFEDD5; color: #9A3412; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 50%; background: #EA580C"></span>Trabajo</span>
+        <span style="flex: 1">yo@empresa.com</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#62666F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid #EFF0F2">
+      <label for="para" style="width: 52px; font-size: 14px; color: #62666F">Para</label>
+      <span style="display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 999px; background: #EEF0FF; color: #312E81; font-size: 13px; font-weight: 500">
+        <span style="width: 20px; height: 20px; border-radius: 50%; background: #E6F6F4; color: #0F5E55; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center">MD</span>Marco Díaz
+      </span>
+      <input id="para" aria-label="Agregar destinatario" style="flex: 1; min-width: 0; border: 0; outline: none; font: 14px Inter, system-ui, sans-serif; background: transparent">
+      <button style="border: 0; background: transparent; color: #62666F; font: 13px Inter, system-ui, sans-serif; min-height: 44px">Cc, Cco</button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid #EFF0F2">
+      <label for="asunto" style="width: 52px; font-size: 14px; color: #62666F">Asunto</label>
+      <input id="asunto" value="Re: Revisión del contrato Q1" style="flex: 1; min-width: 0; border: 0; outline: none; font: 500 14px Inter, system-ui, sans-serif; color: #15171C; background: transparent">
+    </div>
+  </div>
+
+  <div style="padding: 14px 16px; display: flex; flex-direction: column; gap: 12px">
+    <label for="cuerpo" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Mensaje</label>
+    <textarea id="cuerpo" style="border: 0; outline: none; resize: none; font: 15px/1.5 Inter, system-ui, sans-serif; color: #15171C; height: 130px; padding: 0; background: transparent">Mañana a las 10 me funciona. Reviso la cláusula 7 antes y te mando mis notas esta tarde.
+
+Gracias,</textarea>
+    <button style="align-self: flex-start; display: flex; align-items: center; gap: 7px; border: 0; background: #F5F5F7; border-radius: 9px; padding: 6px 10px; font: 12.5px Inter, system-ui, sans-serif; color: #3E434B; min-height: 32px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      Mensaje de Marco Díaz, hoy 7:58
+    </button>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 10px 32px; border-top: 1px solid #EFF0F2; background: #FAFAFB; display: flex; align-items: center; gap: 2px">
+    <sc-for list="{{tools}}" as="t" hint-placeholder-count="4">
+      <button aria-label="{{t.label}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: #3E434B; display: flex; align-items: center; justify-content: center">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"/></svg>
+      </button>
+    </sc-for>
+    <label style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #3E434B; padding-right: 4px">
+      Archivar al enviar
+      <input type="checkbox" checked onChange="{{noop}}" style="width: 19px; height: 19px; accent-color: #4F46E5; margin: 0">
+    </label>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      noop: () => {},
+      tools: [
+        { label: 'Adjuntar archivo', icon: 'M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48' },
+        { label: 'Adjuntar foto', icon: 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z M8.5 7a1.5 1.5 0 100 3 1.5 1.5 0 000-3z M21 15l-5-5L5 21' },
+        { label: 'Formato de texto', icon: 'M4 7V4h16v3 M9 20h6 M12 4v16' },
+        { label: 'Enviar más tarde', icon: 'M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

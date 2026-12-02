@@ -1,0 +1,14 @@
+// Signing — FILL IN BEFORE RUNNING ON A DEVICE.
+//
+// DEVELOPMENT_TEAM: your Apple Developer Team ID (10 characters, e.g. ABCDE12345),
+// from https://developer.apple.com/account → Membership details.
+// Leave empty for simulator builds with CODE_SIGNING_ALLOWED=NO.
+DEVELOPMENT_TEAM = Z5ZEL8HREW
+
+// Bundle identifier prefix (docs/relay-protocol.md §7). The app is
+// $(GATO_BUNDLE_PREFIX).gato and the extension $(GATO_BUNDLE_PREFIX).gato.NotificationService.
+// If you change it, also change the App Group / Keychain group in the .entitlements files,
+// the relay's bundle_id, and SharedContainer.appGroup in GatoKit.
+GATO_BUNDLE_PREFIX = dev.moscoso
+
+CODE_SIGN_STYLE = Automatic

@@ -1,0 +1,18 @@
+# Rust
+/relay/target/
+# Xcode
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
+# Secrets: never commit
+*.p8
+*.pem
+*.key
+psk
+master.key
+.env
+relay/config.local.toml
+# Database files of the Docker deployment
+/infra/docker/data/

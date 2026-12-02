@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Buzones y cuentas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4F46E5}a:hover{color:#3730A3}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F5F5F7; color: #15171C; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 50px 16px 0; box-sizing: border-box">
+  <div style="display: flex; justify-content: flex-end; align-items: center; height: 40px">
+    <button style="border: 0; background: transparent; color: #4F46E5; font: 16px Inter, system-ui, sans-serif; min-height: 44px; padding: 0 2px">Editar</button>
+  </div>
+  <h1 style="margin: 2px 0 12px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15">Buzones</h1>
+
+  <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column">
+    <sc-for list="{{unified}}" as="m" hint-placeholder-count="5">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 12px; text-decoration: none; color: #15171C">
+        <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: {{m.tile}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="{{m.icon}}"/></svg>
+        </span>
+        <span style="flex: 1; height: 44px; display: flex; align-items: center; gap: 8px; border-bottom: {{m.border}}">
+          <span style="flex: 1; font-size: 15px">{{m.name}}</span>
+          <span style="font-size: 14px; color: #62666F">{{m.count}}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A2A6AE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </span>
+      </a>
+    </sc-for>
+  </div>
+
+  <h2 style="margin: 18px 4px 6px; font-size: 12px; font-weight: 600; color: #62666F">Cuentas</h2>
+  <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column">
+    <sc-for list="{{accounts}}" as="a" hint-placeholder-count="4">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 11px; height: 52px; padding: 0 12px; text-decoration: none; color: #15171C">
+        <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: {{a.color}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700" aria-hidden="true">{{a.letter}}</span>
+        <span style="flex: 1; min-width: 0; height: 52px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #EFF0F2">
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-size: 15px; font-weight: 500">{{a.name}}</span>
+            <span style="font-size: 12px; color: #62666F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.address}}</span>
+          </span>
+          <span style="display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: {{a.statusBg}}; color: {{a.statusFg}}; font-size: 11px; font-weight: 600; white-space: nowrap"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{a.dot}}"></span>{{a.status}}</span>
+          <span style="font-size: 14px; color: #62666F; min-width: 12px; text-align: right">{{a.unread}}</span>
+        </span>
+      </a>
+    </sc-for>
+    <a href="AgregarCuenta.dc.html" style="display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 12px; text-decoration: none; color: #4F46E5; font-size: 15px; font-weight: 500">
+      <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: #EEF0FF; display: flex; align-items: center; justify-content: center" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+      Agregar cuenta
+    </a>
+  </div>
+
+  <h2 style="margin: 18px 4px 6px; font-size: 12px; font-weight: 600; color: #62666F">Notificaciones</h2>
+  <a href="Relay.dc.html" style="display: flex; align-items: center; gap: 11px; height: 56px; padding: 0 12px; background: #FFFFFF; border-radius: 14px; text-decoration: none; color: #15171C">
+    <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/></svg>
+    </span>
+    <span style="flex: 1; display: flex; flex-direction: column">
+      <span style="font-size: 15px; font-weight: 500">Relay de push</span>
+      <span style="font-size: 12px; color: #62666F">4 de 4 cuentas vigiladas · último aviso 9:41</span>
+    </span>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A2A6AE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const I = {
+      inbox: 'M22 12h-6l-2 3h-4l-2-3H2 M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z',
+      clock: 'M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v6l4 2',
+      star: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z',
+      send: 'M22 2L11 13 M22 2l-7 20-4-9-9-4z',
+      draft: 'M12 20h9 M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4z',
+      archive: 'M3 3h18a1 1 0 011 1v3a1 1 0 01-1 1H3a1 1 0 01-1-1V4a1 1 0 011-1z M4 8v11a2 2 0 002 2h12a2 2 0 002-2V8 M10 12h4'
+    };
+    const unified = [
+      { name: 'Entrada', count: '5', icon: I.inbox, tile: '#4F46E5' },
+      { name: 'Pospuestos', count: '2', icon: I.clock, tile: '#D97706' },
+      { name: 'Destacados', count: '2', icon: I.star, tile: '#EAB308' },
+      { name: 'Borradores', count: '1', icon: I.draft, tile: '#8B5CF6' },
+      { name: 'Enviados', count: '', icon: I.send, tile: '#0284C7' },
+      { name: 'Archivo', count: '', icon: I.archive, tile: '#64748B' }
+    ].map((m, i, arr) => Object.assign({}, m, { border: i < arr.length - 1 ? '1px solid #EFF0F2' : '0' }));
+    const ok = { status: 'Push', statusBg: '#E8F7EE', statusFg: '#166534', dot: '#22C55E' };
+    const accounts = [
+      Object.assign({ name: 'Personal', letter: 'P', address: 'yo@gmail.com', color: '#0284C7', unread: '1' }, ok),
+      Object.assign({ name: 'iCloud', letter: 'i', address: 'yo@icloud.com', color: '#DB2777', unread: '1' }, ok),
+      Object.assign({ name: 'Trabajo', letter: 'T', address: 'yo@empresa.com', color: '#EA580C', unread: '2' }, ok),
+      { name: 'Dominio', letter: 'D', address: 'yo@midominio.mx', color: '#16A34A', unread: '1', status: '2 min', statusBg: '#FEF6E0', statusFg: '#854D0E', dot: '#EAB308' }
+    ];
+    return { unified, accounts };
+  }
+}
+</script>
+</body>
+</html>

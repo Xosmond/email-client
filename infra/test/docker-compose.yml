@@ -1,0 +1,56 @@
+# Local test stack for gato-relay (and the Swift app).
+#   docker compose -f infra/test/docker-compose.yml up -d --build --wait
+#   docker compose -f infra/test/docker-compose.yml down -v
+# Postgres: 127.0.0.1:55432  user/password/db = gato/gato/gato
+# Dovecot IMAPS (self-signed TLS, IDLE): 127.0.0.1:59993
+#   any username, password "gato-test-password" (each username = its own empty mailbox)
+# Mailpit SMTP (plaintext, any AUTH accepted): 127.0.0.1:51025; web/API: http://127.0.0.1:58025
+name: gato-test
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gato
+      POSTGRES_PASSWORD: gato
+      POSTGRES_DB: gato
+    # Same low-memory settings as infra/postgres/gato-lowmem.conf
+    command: >
+      postgres -c max_connections=20 -c shared_buffers=32MB -c work_mem=2MB
+               -c maintenance_work_mem=16MB
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gato -d gato"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  dovecot:
+    build: ./dovecot
+    ports:
+      - "127.0.0.1:59993:993"
+    tmpfs:
+      - /srv/mail:uid=1000,gid=1000,mode=0770
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 993"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:51025:1025"
+      - "127.0.0.1:58025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

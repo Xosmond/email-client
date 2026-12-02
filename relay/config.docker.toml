@@ -1,0 +1,23 @@
+# gato-relay configuration for the Docker Compose deployment (infra/docker).
+# Mounted read-only at /etc/gato/relay.toml. Nothing here needs editing:
+# the APNs Key ID and Team ID come from infra/docker/.env
+# (GATO_APNS_KEY_ID / GATO_APNS_TEAM_ID override the empty values below).
+
+# Inside the compose network only; nothing is published to the host.
+listen = "0.0.0.0:8080"
+
+# "postgres" service on the internal db network (trust auth, see docker-compose.yml).
+database_url = "postgres://gato@postgres:5432/gato"
+db_max_connections = 3
+
+# infra/docker/secrets/relay/ mounted read-only at /etc/gato/secrets.
+psk_path = "/etc/gato/secrets/psk"
+master_key_path = "/etc/gato/secrets/master.key"
+
+public_url = "https://mail.moscoso.dev"
+log_level = "info"
+
+[apns]
+key_path = "/etc/gato/secrets/apns.p8"
+key_id = ""
+team_id = ""
