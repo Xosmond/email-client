@@ -1,0 +1,182 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    name: Relay (Rust)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: relay
+    outputs:
+      coverage: ${{ steps.cov.outputs.percent }}
+      tests: ${{ steps.cov.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt, llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: relay
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - name: Formato
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      # Includes the #[ignore] integration test: it starts Postgres + Dovecot from
+      # infra/test with Docker Compose and runs IDLE → fake APNs end to end.
+      - name: Pruebas con coverage (unitarias + integración)
+        run: |
+          set -o pipefail
+          cargo llvm-cov --locked --all-targets --json --summary-only --output-path ../coverage-relay.json \
+            -- --include-ignored 2>&1 | tee ../relay-tests.log
+      - name: Resumen
+        id: cov
+        run: |
+          pct=$(python3 ../scripts/repo_status.py coverage-rust ../coverage-relay.json)
+          tests=$(grep -Eo 'test result: ok\. [0-9]+ passed' ../relay-tests.log | awk '{s+=$4} END {print s+0}')
+          echo "percent=$pct" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "### Relay: $tests pruebas, coverage de líneas $pct%" >> "$GITHUB_STEP_SUMMARY"
+      - name: Bajar el entorno de pruebas
+        if: always()
+        run: docker compose -f ../infra/test/docker-compose.yml down -v || true
+
+  relay-image:
+    name: Imagen Docker del relay (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: relay
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  gatokit:
+    name: GatoKit (Swift)
+    runs-on: macos-26
+    timeout-minutes: 40
+    outputs:
+      coverage: ${{ steps.cov.outputs.percent }}
+      tests: ${{ steps.cov.outputs.tests }}
+    defaults:
+      run:
+        working-directory: packages/GatoKit
+    steps:
+      - uses: actions/checkout@v4
+      - name: Usar el Xcode más nuevo del runner
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name "Xcode_*.app" | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version && swift --version
+      - uses: actions/cache@v4
+        with:
+          path: packages/GatoKit/.build
+          key: spm-${{ runner.os }}-${{ hashFiles('packages/GatoKit/Package.resolved', 'packages/GatoKit/Package.swift') }}
+          restore-keys: spm-${{ runner.os }}-
+      # The Dovecot/Mailpit integration suites skip themselves: macOS runners have no Docker.
+      - name: Pruebas con coverage
+        run: |
+          set -o pipefail
+          swift test --enable-code-coverage 2>&1 | tee ../../gatokit-tests.log
+      - name: Resumen
+        id: cov
+        run: |
+          # SwiftPM runs each test bundle separately and its codecov JSON covers only one;
+          # export from the merged profile with every bundle so GatoCore and GatoKit both count.
+          bin=$(swift build --show-bin-path)
+          set --
+          for t in "$bin"/*.xctest; do set -- "$@" -object "$t/Contents/MacOS/$(basename "$t" .xctest)"; done
+          shift
+          xcrun llvm-cov export -summary-only -instr-profile "$bin/codecov/default.profdata" "$@" > ../../coverage-gatokit.json
+          pct=$(python3 ../../scripts/repo_status.py coverage-swift ../../coverage-gatokit.json)
+          tests=$(grep -Eo 'Test run with [0-9]+ tests' ../../gatokit-tests.log | awk '{s+=$4} END {print s+0}')
+          echo "percent=$pct" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "### GatoKit: $tests pruebas, coverage de líneas $pct%" >> "$GITHUB_STEP_SUMMARY"
+
+  app:
+    name: App (iOS y macOS)
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v4
+      - name: Usar el Xcode más nuevo del runner
+        run: sudo xcode-select -s "$(find /Applications -maxdepth 1 -name "Xcode_*.app" | sort -V | tail -1)"
+      - name: XcodeGen
+        run: brew install xcodegen && xcodegen generate
+      - name: Build iOS (simulador)
+        run: |
+          xcodebuild -project Gato.xcodeproj -scheme Gato -destination 'generic/platform=iOS Simulator' \
+            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Build macOS
+        run: |
+          xcodebuild -project Gato.xcodeproj -scheme Gato -destination 'platform=macOS' \
+            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO -quiet build
+
+  status:
+    name: Estado del repo
+    runs-on: ubuntu-24.04
+    needs: [relay, gatokit]
+    if: always()
+    permissions:
+      contents: write # only used on main, to publish the badges branch
+    steps:
+      - uses: actions/checkout@v4
+      - name: Progreso de funcionalidades al día
+        run: python3 scripts/repo_status.py features --check
+      - name: Resumen
+        run: |
+          {
+            echo "### Estado"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Funcionalidades | $(python3 scripts/repo_status.py features)% |"
+            echo "| Coverage relay | ${{ needs.relay.outputs.coverage || 'n/d' }}% |"
+            echo "| Coverage GatoKit | ${{ needs.gatokit.outputs.coverage || 'n/d' }}% |"
+            echo "| Pruebas | ${{ needs.relay.outputs.tests || 0 }} relay + ${{ needs.gatokit.outputs.tests || 0 }} GatoKit |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Badges are shields.io endpoint JSONs on an orphan "badges" branch, rewritten on
+      # every green push to main. No third-party service or token needed.
+      - name: Publicar badges
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.relay.result == 'success' && needs.gatokit.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/badges && cd /tmp/badges
+          s=$GITHUB_WORKSPACE/scripts/repo_status.py
+          python3 "$s" badge funcionalidades "$(python3 "$s" features)" features.json --percent
+          python3 "$s" badge "coverage relay" "${{ needs.relay.outputs.coverage }}" coverage-relay.json --percent
+          python3 "$s" badge "coverage GatoKit" "${{ needs.gatokit.outputs.coverage }}" coverage-gatokit.json --percent
+          total=$(( ${{ needs.relay.outputs.tests || 0 }} + ${{ needs.gatokit.outputs.tests || 0 }} ))
+          python3 "$s" badge pruebas "$total ok" tests.json
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "badges: ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges

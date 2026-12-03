@@ -1,0 +1,36 @@
+# Weekly dependency updates, grouped so each ecosystem opens at most one PR for
+# minor/patch bumps. Titles follow Conventional Commits (release-please reads them).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "ci" }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: cargo
+    directory: /relay
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "chore", include: scope }
+    groups:
+      cargo-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: swift
+    directory: /packages/GatoKit
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "chore", include: scope }
+    groups:
+      swift-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /relay
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "chore", include: scope }
+
+  - package-ecosystem: docker-compose
+    directories: [/infra/docker, /infra/test]
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "chore", include: scope }
