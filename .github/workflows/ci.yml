@@ -25,7 +25,7 @@ jobs:
       coverage: ${{ steps.cov.outputs.percent }}
       tests: ${{ steps.cov.outputs.tests }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt, llvm-tools-preview
@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - name: Build
         uses: docker/build-push-action@v6
@@ -85,7 +85,7 @@ jobs:
       run:
         working-directory: packages/GatoKit
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Usar el Xcode más nuevo del runner
         run: |
           xcode=$(find /Applications -maxdepth 1 -name "Xcode_*.app" | sort -V | tail -1)
@@ -125,7 +125,7 @@ jobs:
       run:
         working-directory: apps/apple
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Usar el Xcode más nuevo del runner
         run: sudo xcode-select -s "$(find /Applications -maxdepth 1 -name "Xcode_*.app" | sort -V | tail -1)"
       - name: XcodeGen
@@ -147,7 +147,7 @@ jobs:
     permissions:
       contents: write # only used on main, to publish the badges branch
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Progreso de funcionalidades al día
         run: python3 scripts/repo_status.py features --check
       - name: Resumen
