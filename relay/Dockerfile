@@ -3,7 +3,7 @@
 #   docker build --platform linux/arm64 -t gato-relay relay/
 # Usually built through infra/docker/docker-compose.yml.
 
-FROM rust:1.92-bookworm AS build
+FROM rust:1.100-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY src ./src
