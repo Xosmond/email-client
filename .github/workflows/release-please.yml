@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      # release-please bumps relay/Cargo.toml but not Cargo.lock, and the Docker build uses
+      # --locked. Keep the lock in step on the release PR branch after every update.
+      - name: Sincronizar Cargo.lock en el PR de versión
+        if: steps.release.outputs.pr
+        env:
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+        run: |
+          git clone --depth 1 --branch "$BRANCH" \
+            "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" release-branch
+          cd release-branch/relay
+          cargo update --workspace
+          if ! git diff --quiet Cargo.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "chore: sincroniza Cargo.lock con la versión"
+            git push -q origin "HEAD:$BRANCH"
+          fi
+
+      - name: Resumen
+        if: steps.release.outputs.release_created
+        run: echo "### Publicada ${{ steps.release.outputs.tag_name }}" >> "$GITHUB_STEP_SUMMARY"

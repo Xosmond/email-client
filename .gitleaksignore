@@ -1,0 +1,5 @@
+# Reviewed false positives (fingerprint = commit:file:rule:line).
+# Throwaway P-256 key generated only for the APNs JWT unit test (not the real .p8).
+c05997e874f27bd64fc4dfd709a5f89d31f42e06b068d7cb59311ee993ee0f18:relay/src/apns.rs:private-key:466
+# Protocol test vector derived from the example PSK 00..1f (docs/relay-protocol.md).
+c05997e874f27bd64fc4dfd709a5f89d31f42e06b068d7cb59311ee993ee0f18:packages/GatoKit/Tests/GatoCoreTests/RelayProtocolTests.swift:generic-api-key:35

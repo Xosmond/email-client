@@ -1,0 +1,74 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "c05997e874f27bd64fc4dfd709a5f89d31f42e06b068d7cb59311ee993ee0f18",
+  "include-component-in-tag": false,
+  "pull-request-title-pattern": "chore: release v${version}",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "gato",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": false,
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "relay/Cargo.toml",
+          "jsonpath": "$.package.version"
+        },
+        {
+          "type": "generic",
+          "path": "apps/apple/project.yml"
+        }
+      ],
+      "changelog-sections": [
+        {
+          "type": "feat",
+          "section": "Funcionalidades"
+        },
+        {
+          "type": "fix",
+          "section": "Correcciones"
+        },
+        {
+          "type": "perf",
+          "section": "Rendimiento"
+        },
+        {
+          "type": "security",
+          "section": "Seguridad"
+        },
+        {
+          "type": "refactor",
+          "section": "Refactorización",
+          "hidden": true
+        },
+        {
+          "type": "docs",
+          "section": "Documentación",
+          "hidden": true
+        },
+        {
+          "type": "test",
+          "section": "Pruebas",
+          "hidden": true
+        },
+        {
+          "type": "ci",
+          "section": "CI",
+          "hidden": true
+        },
+        {
+          "type": "build",
+          "section": "Build",
+          "hidden": true
+        },
+        {
+          "type": "chore",
+          "section": "Mantenimiento",
+          "hidden": true
+        }
+      ]
+    }
+  }
+}
