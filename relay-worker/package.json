@@ -1,0 +1,25 @@
+{
+  "name": "gato-relay-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "gato-relay on Cloudflare Workers + D1: same protocol as relay/, checks every mailbox once a minute.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "cf dev -- --test-scheduled --ip 0.0.0.0",
+    "deploy:check": "cf deploy --dry-run",
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261123.1",
+    "@types/node": "24.19.2",
+    "cf": "1.0.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.167.0"
+  }
+}

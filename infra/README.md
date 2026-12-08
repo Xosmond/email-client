@@ -1,7 +1,13 @@
 # Despliegue de gato-relay
 
-El camino principal es **Docker Compose en la Mac** (Docker Desktop, Apple Silicon): sección A.
-La sección B (systemd en Linux o launchd en macOS, sin Docker) queda como alternativa.
+> **Producción hoy:** el relay corre en Cloudflare Workers + D1; ver [`relay-worker/README.md`](../relay-worker/README.md).
+> Esta guía es la alternativa autoalojada, para volver a ella o si hace falta aviso inmediato con IMAP IDLE.
+> Para volver: quita `mail.moscoso.dev` de `domains` en `relay-worker/cloudflare.config.ts` y haz
+> `cf deploy`, ponlo de nuevo como *Public hostname* del túnel, `docker compose start` y reescanea el QR.
+
+Hay dos formas de correrlo:
+- **Docker Compose en la Mac** (Docker Desktop, Apple Silicon): sección A.
+- **systemd en Linux o launchd en macOS, sin Docker:** sección B.
 
 ```
 iPhone → Cloudflare → túnel ─┐
