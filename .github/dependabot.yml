@@ -34,3 +34,8 @@ updates:
     directories: [/infra/docker, /infra/test]
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "chore", include: scope }
+    ignore:
+      # A new Postgres major cannot open the existing data folder: it needs a
+      # pg_upgrade or a dump/restore, done by hand. Minor/patch updates are fine.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
