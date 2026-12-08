@@ -154,7 +154,7 @@ async fn session(ctx: &mut Ctx) -> Result<Exit, WatchError> {
 
     // XOAUTH2: obtain the access token before opening the socket.
     let access_token = if acct.auth_kind == "xoauth2" {
-        Some(outlook_access_token(ctx, &acct, &secret).await?)
+        Some(oauth_access_token(ctx, &acct, &secret).await?)
     } else {
         None
     };
@@ -277,16 +277,21 @@ async fn session(ctx: &mut Ctx) -> Result<Exit, WatchError> {
     }
 }
 
-async fn outlook_access_token(ctx: &mut Ctx, acct: &AccountRow, refresh_token: &str) -> Result<String, WatchError> {
+async fn oauth_access_token(ctx: &mut Ctx, acct: &AccountRow, refresh_token: &str) -> Result<String, WatchError> {
     if let Some(t) = &ctx.token
         && t.expires_at > Instant::now() + Duration::from_secs(300)
     {
         return Ok(t.token.clone());
     }
-    let (Some(client_id), Some(tenant)) = (&acct.oauth_client_id, &acct.oauth_tenant) else {
+    let Some(client_id) = &acct.oauth_client_id else {
         return Err(WatchError::Auth("oauth settings missing".into()));
     };
-    let tok = oauth::refresh(&ctx.app.http, tenant, client_id, refresh_token)
+    let provider = match (acct.oauth_provider.as_deref(), &acct.oauth_tenant) {
+        (Some("google"), _) => oauth::Provider::Google,
+        (_, Some(tenant)) => oauth::Provider::Microsoft { tenant },
+        _ => return Err(WatchError::Auth("oauth settings missing".into())),
+    };
+    let tok = oauth::refresh(&ctx.app.http, provider, client_id, refresh_token)
         .await
         .map_err(|e| match e {
             OAuthError::Rejected(d) => WatchError::Auth(d),

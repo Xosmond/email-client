@@ -107,6 +107,11 @@ struct RelayProtocolTests {
         #expect(json["mailboxes"] as? [String] == ["INBOX"])
         #expect((json["oauth"] as? [String: String])?["client_id"] == "client-123")
         #expect((json["oauth"] as? [String: String])?["tenant"] == "common")
+        #expect((json["oauth"] as? [String: String])?["provider"] == "microsoft")
+        // Google: no tenant on the wire.
+        let google = try JSONEncoder().encode(RelayAccountPayload.OAuth(provider: "google", clientID: "1-x.apps.googleusercontent.com"))
+        #expect(try JSONSerialization.jsonObject(with: google) as? [String: String]
+                == ["provider": "google", "client_id": "1-x.apps.googleusercontent.com"])
 
         let gmail = Account(id: Self.accountID, kind: .gmail, label: "Personal", email: "yo@gmail.com",
                             imapHost: "imap.gmail.com", auth: .password, colorHex: "#0284C7")

@@ -2,7 +2,8 @@ import AuthenticationServices
 import GatoKit
 import SwiftUI
 
-/// "Agregar cuenta": Gmail / iCloud (app password), Outlook (OAuth2 PKCE), custom IMAP.
+/// "Agregar cuenta": Gmail (Google sign-in, or app password), iCloud (app password),
+/// Outlook (Microsoft sign-in), custom IMAP. Sign-in is OAuth2 + PKCE.
 struct AddAccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -20,9 +21,11 @@ struct AddAccountView: View {
     @State private var relayEnabled = true
     @State private var busy = false
     @State private var error: String?
-    /// Outlook: refresh token obtained from Microsoft, plus the account id it was minted for.
-    @State private var outlookRefreshToken: String?
-    @State private var outlookAccessToken: String?
+    /// Outlook / Gmail: tokens from Microsoft or Google sign-in.
+    @State private var oauthRefreshToken: String?
+    @State private var oauthAccessToken: String?
+    /// Gmail: fall back to an app password instead of Google sign-in.
+    @State private var gmailAppPassword = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -39,8 +42,20 @@ struct AddAccountView: View {
                 VStack(spacing: 10) {
                     providerPicker
                     form
-                    if kind == .outlook { outlookButton }
-                    if let help = Self.help[kind] { helpCard(title: help.title, steps: help.steps) }
+                    if usesOAuth { signInButton }
+                    if kind == .gmail {
+                        Button(gmailAppPassword ? "Usar Iniciar sesión con Google" : "Usar contraseña de aplicación") {
+                            gmailAppPassword.toggle()
+                            oauthRefreshToken = nil
+                            error = nil
+                        }
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.accent)
+                        .buttonStyle(.plain)
+                    }
+                    if let help = Self.help[kind], !(kind == .gmail && !gmailAppPassword) {
+                        helpCard(title: help.title, steps: help.steps)
+                    }
                     colorCard
                     if let error {
                         Text(error).font(.system(size: 13)).foregroundStyle(Palette.danger)
@@ -71,6 +86,9 @@ struct AddAccountView: View {
             name = Self.defaultName[k] ?? ""
             colorHex = AccountPalette.colors[[AccountKind.gmail, .icloud, .outlook, .imap].firstIndex(of: k) ?? 0].hex
             error = nil
+            // A token from one provider never carries over to another account type.
+            oauthRefreshToken = nil
+            oauthAccessToken = nil
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 640)
@@ -95,7 +113,7 @@ struct AddAccountView: View {
     private var canConnect: Bool {
         guard email.contains("@"), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         switch kind {
-        case .outlook: return outlookRefreshToken != nil || model.isSample
+        case _ where usesOAuth: return oauthRefreshToken != nil || model.isSample
         case .imap: return !password.isEmpty && !host.isEmpty && Int(port) != nil && Int(smtpPort) != nil
         default: return !password.isEmpty
         }
@@ -139,7 +157,7 @@ struct AddAccountView: View {
                     #endif
                     .autocorrectionDisabled()
             }
-            if kind != .outlook {
+            if !usesOAuth {
                 Divider().overlay(Palette.lines)
                 formRow(kind == .imap ? "Contraseña" : "Clave de app") {
                     SecureField("xxxx xxxx xxxx xxxx", text: $password).textContentType(.password)
@@ -193,12 +211,18 @@ struct AddAccountView: View {
         .frame(minHeight: 44)
     }
 
-    private var outlookButton: some View {
-        Button(action: signInWithMicrosoft) {
+    /// Outlook always signs in with Microsoft; Gmail with Google unless the user picked an app password.
+    private var usesOAuth: Bool { kind == .outlook || (kind == .gmail && !gmailAppPassword) }
+
+    private var oauthProvider: OAuthProvider { kind == .gmail ? .google : .microsoft }
+
+    private var signInButton: some View {
+        Button(action: signIn) {
             HStack(spacing: 8) {
-                Image(systemName: outlookRefreshToken == nil ? "rectangle.portrait.and.arrow.right" : "checkmark.circle.fill")
-                    .foregroundStyle(outlookRefreshToken == nil ? Palette.accent : Palette.okDot)
-                Text(outlookRefreshToken == nil ? "Iniciar sesión con Microsoft" : "Sesión iniciada con Microsoft")
+                Image(systemName: oauthRefreshToken == nil ? "rectangle.portrait.and.arrow.right" : "checkmark.circle.fill")
+                    .foregroundStyle(oauthRefreshToken == nil ? Palette.accent : Palette.okDot)
+                Text(oauthRefreshToken == nil ? "Iniciar sesión con \(oauthProvider.displayName)"
+                     : "Sesión iniciada con \(oauthProvider.displayName)")
                     .font(.system(size: 15, weight: .semibold))
             }
             .frame(maxWidth: .infinity)
@@ -270,6 +294,7 @@ struct AddAccountView: View {
                                    email: email.trimmingCharacters(in: .whitespaces).lowercased(), colorHex: colorHex,
                                    imapHost: kind == .imap ? host.trimmingCharacters(in: .whitespaces).lowercased() : nil,
                                    imapPort: kind == .imap ? Int(port) : nil, relayEnabled: relayEnabled)
+        if usesOAuth { account.auth = .xoauth2 }
         if kind == .imap {
             // Empty SMTP host: most hosting uses the same server for both.
             let typed = smtpHost.trimmingCharacters(in: .whitespaces).lowercased()
@@ -287,9 +312,9 @@ struct AddAccountView: View {
             let account = makeAccount()
             do {
                 switch kind {
-                case .outlook:
-                    let refresh = outlookRefreshToken ?? ""
-                    let token = outlookAccessToken ?? ""
+                case _ where usesOAuth:
+                    let refresh = oauthRefreshToken ?? ""
+                    let token = oauthAccessToken ?? ""
                     try await model.addAccount(account, secret: refresh,
                                                credential: .oauth(username: account.username, accessToken: { token }))
                 default:
@@ -305,12 +330,12 @@ struct AddAccountView: View {
         }
     }
 
-    private func signInWithMicrosoft() {
+    private func signIn() {
         if model.isSample {
-            outlookRefreshToken = "sample"
+            oauthRefreshToken = "sample"
             return
         }
-        guard let config = OutlookOAuthConfig.fromBundle() else {
+        guard let config = OAuthConfig.fromBundle(oauthProvider) else {
             error = OAuthError.notConfigured.errorDescription
             return
         }
@@ -318,18 +343,18 @@ struct AddAccountView: View {
         error = nil
         Task {
             defer { busy = false }
-            let oauth = OutlookOAuth(config: config)
+            let oauth = OAuthClient(config: config)
             let pkce = PKCE.generate()
             do {
                 let callback = try await webAuth.authenticate(
                     using: oauth.authorizationURL(pkce: pkce, loginHint: email.isEmpty ? nil : email),
-                    callback: .customScheme("gato"),
+                    callback: .customScheme(config.callbackScheme),
                     preferredBrowserSession: .ephemeral,
                     additionalHeaderFields: [:])
                 let code = try oauth.authorizationCode(from: callback, pkce: pkce)
                 let tokens = try await oauth.exchange(code: code, pkce: pkce)
-                outlookRefreshToken = tokens.refreshToken
-                outlookAccessToken = tokens.accessToken
+                oauthRefreshToken = tokens.refreshToken
+                oauthAccessToken = tokens.accessToken
             } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
                 // User closed the sheet.
             } catch {

@@ -95,16 +95,20 @@ Crea o reemplaza una cuenta y (re)arranca su vigilante.
   "username": "yo@gmail.com",
   "auth": "password | xoauth2",
   "secret": "<sello base64>",
-  "oauth": { "client_id": "<azure app id>", "tenant": "common" },
+  "oauth": { "provider": "microsoft | google", "client_id": "<id>", "tenant": "common" },
   "mailboxes": ["INBOX"],
   "enabled": true
 }
 ```
 
-- `oauth` solo con `auth = xoauth2` (Outlook). El secreto es el refresh token. Cliente público, sin client secret.
-  Endpoint de token: `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`,
-  scope `https://outlook.office.com/IMAP.AccessAsUser.All offline_access`.
-  Microsoft puede devolver un refresh token nuevo: el relay lo guarda (recifrado) y sigue usando el más reciente.
+- `oauth` solo con `auth = xoauth2`. El secreto es el refresh token. Clientes públicos, sin client secret.
+  - `provider` (opcional, por omisión `microsoft`):
+    - `microsoft` (Outlook): `tenant` obligatorio. Endpoint de token `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`,
+      scope `https://outlook.office.com/IMAP.AccessAsUser.All offline_access`.
+    - `google` (solo `kind = gmail`): sin `tenant`. Endpoint `https://oauth2.googleapis.com/token`, sin scope en la
+      renovación (Google conserva el consentido, `https://mail.google.com/`). `client_id` es el del cliente iOS
+      (`…apps.googleusercontent.com`).
+  - Si el proveedor devuelve un refresh token nuevo, el relay lo guarda (recifrado) y sigue usando el más reciente.
 - Siempre TLS implícito (puerto 993). STARTTLS no se soporta en v1.
 - `400` si el sello no abre (`seal_invalid`) o faltan campos.
 
@@ -184,4 +188,5 @@ Según `preview` del dispositivo:
 | Extensión de notificaciones | `dev.moscoso.gato.NotificationService` |
 | App Group | `group.dev.moscoso.gato` |
 | Keychain compartido | `$(AppIdentifierPrefix)dev.moscoso.gato.shared` |
-| Esquema de URL | `gato://` (emparejamiento y redirect de OAuth: `gato://oauth/outlook`) |
+| Esquema de URL | `gato://` (emparejamiento y redirect de OAuth de Microsoft: `gato://oauth/outlook`) |
+| Redirect de Google | `com.googleusercontent.apps.<id>:/oauth2redirect` (client ID invertido) |

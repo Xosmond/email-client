@@ -1,10 +1,69 @@
-//! Outlook (Microsoft identity platform) refresh-token flow and the XOAUTH2
-//! SASL authenticator. Public client: no client secret.
+//! Refresh-token flows for Microsoft (Outlook) and Google (Gmail), and the
+//! XOAUTH2 SASL authenticator. Both are public clients: no client secret.
 
 use serde::Deserialize;
 use std::time::{Duration, Instant};
 
 pub const OUTLOOK_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All offline_access";
+pub const GOOGLE_TOKEN_ENDPOINT: &str = "https://oauth2.googleapis.com/token";
+
+/// Who issued the refresh token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider<'a> {
+    Microsoft { tenant: &'a str },
+    Google,
+}
+
+impl Provider<'_> {
+    fn name(&self) -> &'static str {
+        match self {
+            Provider::Microsoft { .. } => "outlook",
+            Provider::Google => "google",
+        }
+    }
+}
+
+/// Google client ids look like `123-abc.apps.googleusercontent.com`.
+pub fn valid_client_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 200
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+}
+
+/// URL and form body of the refresh request.
+pub fn refresh_request(
+    provider: Provider<'_>,
+    client_id: &str,
+    refresh_token: &str,
+) -> Result<(String, String), OAuthError> {
+    match provider {
+        Provider::Microsoft { tenant } => {
+            if !valid_tenant(tenant) {
+                return Err(OAuthError::Rejected("invalid tenant".into()));
+            }
+            Ok((
+                token_endpoint(tenant),
+                form_encode(&[
+                    ("client_id", client_id),
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", refresh_token),
+                    ("scope", OUTLOOK_SCOPE),
+                ]),
+            ))
+        }
+        // Google keeps the scopes granted at consent; it takes no scope here.
+        Provider::Google => Ok((
+            GOOGLE_TOKEN_ENDPOINT.to_string(),
+            form_encode(&[
+                ("client_id", client_id),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", refresh_token),
+            ]),
+        )),
+    }
+}
 
 #[derive(Debug)]
 pub enum OAuthError {
@@ -19,7 +78,7 @@ pub enum OAuthError {
 pub struct AccessToken {
     pub token: String,
     pub expires_at: Instant,
-    /// Set when Microsoft rotated the refresh token.
+    /// Set when the provider rotated the refresh token (Microsoft does; Google rarely).
     pub new_refresh_token: Option<String>,
 }
 
@@ -49,21 +108,13 @@ pub fn token_endpoint(tenant: &str) -> String {
 
 pub async fn refresh(
     http: &reqwest::Client,
-    tenant: &str,
+    provider: Provider<'_>,
     client_id: &str,
     refresh_token: &str,
 ) -> Result<AccessToken, OAuthError> {
-    if !valid_tenant(tenant) {
-        return Err(OAuthError::Rejected("invalid tenant".into()));
-    }
-    let body = form_encode(&[
-        ("client_id", client_id),
-        ("grant_type", "refresh_token"),
-        ("refresh_token", refresh_token),
-        ("scope", OUTLOOK_SCOPE),
-    ]);
+    let (url, body) = refresh_request(provider, client_id, refresh_token)?;
     let resp = http
-        .post(token_endpoint(tenant))
+        .post(url)
         .header("content-type", "application/x-www-form-urlencoded")
         .body(body)
         .timeout(Duration::from_secs(30))
@@ -94,10 +145,11 @@ pub async fn refresh(
             "invalid_grant" | "invalid_client" | "unauthorized_client" | "interaction_required"
         )
     {
-        Err(OAuthError::Rejected(format!("outlook: {code}")))
+        Err(OAuthError::Rejected(format!("{}: {code}", provider.name())))
     } else {
         Err(OAuthError::Transient(format!(
-            "outlook token endpoint {}",
+            "{} token endpoint {}",
+            provider.name(),
             status.as_u16()
         )))
     }
@@ -167,6 +219,22 @@ mod tests {
         assert!(valid_tenant("9188040d-6c67-4c5b-b112-36a304b66dad"));
         assert!(!valid_tenant("common/../x"));
         assert!(!valid_tenant(""));
+    }
+
+    #[test]
+    fn refresh_requests() {
+        let (url, body) = refresh_request(Provider::Microsoft { tenant: "common" }, "abc", "r t").unwrap();
+        assert_eq!(url, "https://login.microsoftonline.com/common/oauth2/v2.0/token");
+        assert!(body.starts_with("client_id=abc&grant_type=refresh_token&refresh_token=r%20t&scope="));
+        let (url, body) = refresh_request(Provider::Google, "1-x.apps.googleusercontent.com", "1//r").unwrap();
+        assert_eq!(url, GOOGLE_TOKEN_ENDPOINT);
+        assert_eq!(
+            body,
+            "client_id=1-x.apps.googleusercontent.com&grant_type=refresh_token&refresh_token=1%2F%2Fr"
+        );
+        assert!(refresh_request(Provider::Microsoft { tenant: "a/../b" }, "abc", "r").is_err());
+        assert!(valid_client_id("123-abc.apps.googleusercontent.com"));
+        assert!(!valid_client_id("a b"));
     }
 
     #[test]

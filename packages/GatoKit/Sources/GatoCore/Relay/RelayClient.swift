@@ -29,15 +29,20 @@ public enum APNsEnvironment: String, Codable, Sendable {
 /// Body of `PUT /v1/accounts/:id`.
 public struct RelayAccountPayload: Codable, Sendable, Equatable {
     public struct OAuth: Codable, Sendable, Equatable {
+        /// "microsoft" (Outlook) or "google" (Gmail).
+        public var provider: String
         public var clientID: String
-        public var tenant: String
+        /// Microsoft only.
+        public var tenant: String?
         enum CodingKeys: String, CodingKey {
+            case provider
             case clientID = "client_id"
             case tenant
         }
-        public init(clientID: String, tenant: String = "common") {
+        public init(provider: String = "microsoft", clientID: String, tenant: String? = "common") {
+            self.provider = provider
             self.clientID = clientID
-            self.tenant = tenant
+            self.tenant = provider == "microsoft" ? tenant : nil
         }
     }
 

@@ -37,6 +37,8 @@ pub struct AccountRow {
     pub port: u16,
     pub username: String,
     pub auth_kind: String,
+    /// "microsoft" or "google" for XOAUTH2 accounts.
+    pub oauth_provider: Option<String>,
     pub oauth_client_id: Option<String>,
     pub oauth_tenant: Option<String>,
     pub mailboxes: Vec<String>,
@@ -46,7 +48,7 @@ pub struct AccountRow {
 }
 
 const ACCOUNT_COLS: &str = "id, kind, label, email, host, port, username, auth_kind, \
-     oauth_client_id, oauth_tenant, mailboxes, secret_ct, nonce, enabled";
+     oauth_provider, oauth_client_id, oauth_tenant, mailboxes, secret_ct, nonce, enabled";
 
 fn account_from_row(r: &sqlx::postgres::PgRow) -> Result<AccountRow, sqlx::Error> {
     let port: i32 = r.try_get("port")?;
@@ -59,6 +61,7 @@ fn account_from_row(r: &sqlx::postgres::PgRow) -> Result<AccountRow, sqlx::Error
         port: u16::try_from(port).unwrap_or(993),
         username: r.try_get("username")?,
         auth_kind: r.try_get("auth_kind")?,
+        oauth_provider: r.try_get("oauth_provider")?,
         oauth_client_id: r.try_get("oauth_client_id")?,
         oauth_tenant: r.try_get("oauth_tenant")?,
         mailboxes: r.try_get("mailboxes")?,
@@ -100,12 +103,13 @@ pub async fn upsert_account(pool: &PgPool, a: &AccountRow) -> Result<(), sqlx::E
     .await?;
     sqlx::query(
         "INSERT INTO accounts (id, kind, label, email, host, port, username, auth_kind,
-            oauth_client_id, oauth_tenant, mailboxes, secret_ct, nonce, enabled)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+            oauth_provider, oauth_client_id, oauth_tenant, mailboxes, secret_ct, nonce, enabled)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          ON CONFLICT (id) DO UPDATE SET
             kind = EXCLUDED.kind, label = EXCLUDED.label, email = EXCLUDED.email,
             host = EXCLUDED.host, port = EXCLUDED.port, username = EXCLUDED.username,
-            auth_kind = EXCLUDED.auth_kind, oauth_client_id = EXCLUDED.oauth_client_id,
+            auth_kind = EXCLUDED.auth_kind, oauth_provider = EXCLUDED.oauth_provider,
+            oauth_client_id = EXCLUDED.oauth_client_id,
             oauth_tenant = EXCLUDED.oauth_tenant, mailboxes = EXCLUDED.mailboxes,
             secret_ct = EXCLUDED.secret_ct, nonce = EXCLUDED.nonce,
             enabled = EXCLUDED.enabled, updated_at = now()",
@@ -118,6 +122,7 @@ pub async fn upsert_account(pool: &PgPool, a: &AccountRow) -> Result<(), sqlx::E
     .bind(i32::from(a.port))
     .bind(&a.username)
     .bind(&a.auth_kind)
+    .bind(&a.oauth_provider)
     .bind(&a.oauth_client_id)
     .bind(&a.oauth_tenant)
     .bind(&a.mailboxes)
