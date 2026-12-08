@@ -24,7 +24,10 @@ services:
     # backed up with Time Machine. Default: infra/docker/data/postgres.
     volumes:
       - ${GATO_DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
-    networks: [db]
+    # TablePlus / psql from this Mac: 127.0.0.1:5433, user and db "gato", no password
+    # (trust auth). Bound to loopback only: not reachable from the LAN or the tunnel.
+    ports: ["127.0.0.1:5433:5432"]
+    networks: [db, dbaccess]
     mem_limit: 256m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U gato -d gato"]
@@ -104,3 +107,5 @@ networks:
     internal: true
   # relay (IMAP/APNs egress), nginx, cloudflared.
   edge: {}
+  # Only to publish Postgres on 127.0.0.1:5433 (an internal network cannot publish ports).
+  dbaccess: {}
