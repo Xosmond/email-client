@@ -22,10 +22,12 @@ jobs:
       # release-please bumps relay/Cargo.toml but not Cargo.lock, and the Docker build uses
       # --locked. Keep the lock in step on the release PR branch after every update.
       - name: Sincronizar Cargo.lock en el PR de versión
-        if: steps.release.outputs.pr
+        if: steps.release.outputs.prs_created == 'true'
         env:
-          BRANCH: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+          PR_JSON: ${{ steps.release.outputs.pr }}
         run: |
+          BRANCH=$(jq -r '.headBranchName // empty' <<<"$PR_JSON")
+          [ -n "$BRANCH" ] || { echo "Sin PR de versión"; exit 0; }
           git clone --depth 1 --branch "$BRANCH" \
             "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" release-branch
           cd release-branch/relay
