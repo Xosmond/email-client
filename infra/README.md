@@ -162,6 +162,7 @@ añade `--light`. Luego, en la app: añade las cuentas, activa los avisos y puls
 | Actualizar | `git pull && docker compose up -d --build` |
 | Reiniciar el relay | `docker compose restart relay` |
 | Parar todo | `docker compose down` |
+| Abrir la base en TablePlus | `127.0.0.1:5433`, usuario y base `gato`, sin contraseña (solo desde esta Mac) |
 
 **Dónde vive la base de datos**: en una carpeta normal del disco, `infra/docker/data/postgres`
 (o la que pongas en `GATO_DATA_DIR` dentro de `.env`), no en un volumen de Docker. Sobrevive a

@@ -106,8 +106,13 @@ fn bad(msg: &str) -> Response {
 
 #[derive(Debug, Deserialize)]
 pub struct OAuthReq {
+    /// "microsoft" (default, Outlook) or "google" (Gmail).
+    #[serde(default)]
+    pub provider: Option<String>,
     pub client_id: String,
-    pub tenant: String,
+    /// Microsoft only.
+    #[serde(default)]
+    pub tenant: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -173,15 +178,28 @@ async fn put_account(State(app): State<Arc<App>>, Path(id): Path<String>, body: 
     if req.username.is_empty() || req.username.len() > 320 {
         return bad("username is required");
     }
-    let (oauth_client_id, oauth_tenant) = if req.auth == "xoauth2" {
-        match &req.oauth {
-            Some(o) if !o.client_id.trim().is_empty() && crate::oauth::valid_tenant(&o.tenant) => {
-                (Some(o.client_id.clone()), Some(o.tenant.clone()))
-            }
-            _ => return bad("oauth.client_id and a valid oauth.tenant are required for xoauth2"),
+    let (oauth_provider, oauth_client_id, oauth_tenant) = if req.auth == "xoauth2" {
+        let Some(o) = &req.oauth else {
+            return bad("oauth is required for xoauth2");
+        };
+        if !crate::oauth::valid_client_id(o.client_id.trim()) {
+            return bad("oauth.client_id is invalid");
+        }
+        match o.provider.as_deref().unwrap_or("microsoft") {
+            "microsoft" => match &o.tenant {
+                Some(t) if crate::oauth::valid_tenant(t) => (
+                    Some("microsoft".to_string()),
+                    Some(o.client_id.trim().to_string()),
+                    Some(t.clone()),
+                ),
+                _ => return bad("oauth.tenant is required for microsoft"),
+            },
+            "google" if req.kind == "gmail" => (Some("google".to_string()), Some(o.client_id.trim().to_string()), None),
+            "google" => return bad("google sign-in is only for gmail accounts"),
+            _ => return bad("oauth.provider must be microsoft or google"),
         }
     } else {
-        (None, None)
+        (None, None, None)
     };
     let mailboxes = req.mailboxes.clone().unwrap_or_else(|| vec!["INBOX".to_string()]);
     if mailboxes.is_empty() || mailboxes.len() > 50 || mailboxes.iter().any(|m| m.is_empty() || m.len() > 200) {
@@ -211,6 +229,7 @@ async fn put_account(State(app): State<Arc<App>>, Path(id): Path<String>, body: 
         port: req.port,
         username: req.username,
         auth_kind: req.auth,
+        oauth_provider,
         oauth_client_id,
         oauth_tenant,
         mailboxes,

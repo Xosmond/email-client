@@ -33,6 +33,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>GatoAPNsEnvironment</key>
 	<string>$(GATO_APNS_ENV)</string>
+	<key>GatoGoogleClientID</key>
+	<string>$(GATO_GOOGLE_CLIENT_ID)</string>
 	<key>GatoKeychainAccessGroup</key>
 	<string>$(AppIdentifierPrefix)dev.moscoso.gato.shared</string>
 	<key>GatoOutlookClientID</key>

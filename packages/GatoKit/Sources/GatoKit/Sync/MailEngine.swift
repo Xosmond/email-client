@@ -185,11 +185,11 @@ public actor MailEngine {
 /// Relay operations that combine the Keychain, the store and the HTTP client.
 public struct RelayService: Sendable {
     public let secrets: any SecretStore
-    public let outlook: OutlookOAuthConfig?
+    public let oauth: [OAuthProvider: OAuthConfig]
 
-    public init(secrets: any SecretStore, outlook: OutlookOAuthConfig? = .fromBundle()) {
+    public init(secrets: any SecretStore, oauth: [OAuthProvider: OAuthConfig]? = nil) {
         self.secrets = secrets
-        self.outlook = outlook
+        self.oauth = oauth ?? CredentialProvider.bundleConfigs()
     }
 
     public var client: RelayClient? { secrets.relayConfiguration().map { RelayClient(configuration: $0) } }
@@ -208,7 +208,13 @@ public struct RelayService: Sendable {
             throw TransportError.authenticationFailed("Falta el secreto de la cuenta")
         }
         let sealed = try SecretSealer.seal(secret, accountID: account.id, psk: config.psk)
-        let oauth = account.auth == .xoauth2 ? outlook.map { RelayAccountPayload.OAuth(clientID: $0.clientID, tenant: $0.tenant) } : nil
+        var oauth: RelayAccountPayload.OAuth?
+        if account.auth == .xoauth2 {
+            guard let provider = OAuthProvider(kind: account.kind), let config = self.oauth[provider] else {
+                throw OAuthError.notConfigured
+            }
+            oauth = RelayAccountPayload.OAuth(provider: provider.rawValue, clientID: config.clientID, tenant: config.tenant)
+        }
         try await RelayClient(configuration: config).putAccount(id: account.id,
                                                                 RelayAccountPayload(account: account, sealedSecret: sealed, oauth: oauth))
     }

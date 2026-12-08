@@ -201,7 +201,7 @@ struct SyncEngineTests {
         #expect(PKCE.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
         let pkce = PKCE.generate()
         #expect(pkce.verifier.count == 43)
-        let oauth = OutlookOAuth(config: OutlookOAuthConfig(clientID: "abc"))
+        let oauth = OAuthClient(config: .microsoft(clientID: "abc"))
         let url = oauth.authorizationURL(pkce: pkce, loginHint: "yo@empresa.com")
         let items = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         #expect(url.host == "login.microsoftonline.com")
@@ -219,6 +219,35 @@ struct SyncEngineTests {
         #expect(body.contains("grant_type=authorization_code"))
         #expect(body.contains("code_verifier=\(pkce.verifier)"))
         #expect(!body.contains("client_secret"))
+    }
+
+    @Test func googleAuthorizationAndTokenRequests() throws {
+        let config = OAuthConfig.google(clientID: "123-abc.apps.googleusercontent.com")
+        #expect(config.redirectURI == "com.googleusercontent.apps.123-abc:/oauth2redirect")
+        #expect(config.callbackScheme == "com.googleusercontent.apps.123-abc")
+        let oauth = OAuthClient(config: config)
+        let pkce = PKCE.generate()
+        let url = oauth.authorizationURL(pkce: pkce, loginHint: "yo@gmail.com")
+        let items = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        #expect(url.host == "accounts.google.com")
+        #expect(items["scope"] == "https://mail.google.com/")
+        #expect(items["access_type"] == "offline")
+        #expect(items["prompt"] == "consent")
+        #expect(items["login_hint"] == "yo@gmail.com")
+        #expect(items["response_mode"] == nil)
+
+        let token = oauth.tokenRequest(code: "C", pkce: pkce)
+        #expect(token.url?.absoluteString == "https://oauth2.googleapis.com/token")
+        let body = String(decoding: token.httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("redirect_uri=com.googleusercontent.apps.123-abc%3A%2Foauth2redirect"))
+        #expect(!body.contains("scope="))
+        let refresh = String(decoding: oauth.refreshRequest(refreshToken: "1//r").httpBody ?? Data(), as: UTF8.self)
+        #expect(refresh == "client_id=123-abc.apps.googleusercontent.com&grant_type=refresh_token&refresh_token=1%2F%2Fr")
+
+        // A redirect from Google with a code.
+        let back = URL(string: "com.googleusercontent.apps.123-abc:/oauth2redirect?state=\(pkce.state)&code=4/abc&scope=https://mail.google.com/")!
+        #expect(try oauth.authorizationCode(from: back, pkce: pkce) == "4/abc")
+        #expect(OAuthProvider(kind: .gmail) == .google && OAuthProvider(kind: .icloud) == nil)
     }
 
     @Test func sampleDataSeeds() throws {

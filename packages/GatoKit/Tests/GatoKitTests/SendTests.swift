@@ -14,7 +14,7 @@ struct SendTests {
         let t = FakeTransport()
         let s = FakeSubmitter()
         let engine = MailEngine(store: store, secrets: secrets, factory: FakeTransportFactory(transport: t), submitters: s,
-                                credentials: CredentialProvider(secrets: secrets, outlook: nil))
+                                credentials: CredentialProvider(secrets: secrets, oauth: [:]))
         return (store, account, t, s, engine)
     }
 

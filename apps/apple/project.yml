@@ -68,9 +68,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: dev.moscoso.gato
             CFBundleURLSchemes: [gato]
-        # Read by GatoKit (KeychainStore, OutlookOAuthConfig, push registration).
+        # Read by GatoKit (KeychainStore, OAuthConfig, push registration).
         GatoKeychainAccessGroup: $(AppIdentifierPrefix)dev.moscoso.gato.shared
         GatoOutlookClientID: $(GATO_OUTLOOK_CLIENT_ID)
+        GatoGoogleClientID: $(GATO_GOOGLE_CLIENT_ID)
         GatoAPNsEnvironment: $(GATO_APNS_ENV)
 
   GatoNotificationService:

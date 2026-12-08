@@ -7,7 +7,17 @@
 //   - "Allow public client flows": Yes (public client, PKCE, no secret)
 //   - API permissions (Office 365 Exchange Online / delegated): IMAP.AccessAsUser.All, SMTP.Send, offline_access
 // Paste the Application (client) ID here. The same id goes to the relay in PUT /v1/accounts (oauth.client_id).
-GATO_OUTLOOK_CLIENT_ID = REPLACE_WITH_AZURE_CLIENT_ID
+GATO_OUTLOOK_CLIENT_ID = 613617bf-ffcb-47e5-a774-0bca6dac39c3 
+
+// Gmail (Sign in with Google) — FILL IN.
+// console.cloud.google.com → new project "Gato":
+//   - APIs & Services → Library → enable "Gmail API"
+//   - OAuth consent screen (Google Auth Platform): External; add your address as a test user,
+//     then Audience → "Publish app" (in Testing, Google expires the sign-in every 7 days)
+//   - Data access → add scope https://mail.google.com/
+//   - Clients → Create client → type iOS, bundle ID dev.moscoso.gato
+// Paste the Client ID (…apps.googleusercontent.com). Not a secret: no client secret exists.
+GATO_GOOGLE_CLIENT_ID = 780851138823-9enb39sjk87659jdistcah7i1tvsdsrs.apps.googleusercontent.com
 
 // APNs environment reported to the relay with the device token (POST /v1/devices "env").
 // Debug builds use the development (sandbox) push environment; Release uses production.

@@ -16,3 +16,5 @@ master.key
 relay/config.local.toml
 # Database files of the Docker deployment
 /infra/docker/data/
+# macOS
+.DS_Store
