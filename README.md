@@ -20,12 +20,12 @@ Cliente de correo personal para iPhone y Mac, al estilo de Airmail, con **push p
 
 <!-- progress:start -->
 
-**Funcionalidades: 64%** `█████████████░░░░░░░`
+**Funcionalidades: 67%** `█████████████░░░░░░░`
 
 | Fase | Progreso | Listo | En curso | Pendiente |
 |---|---|:-:|:-:|:-:|
-| Fase 1 · Leer correo | `███████████░` 89% | 7 | 2 | 0 |
-| Fase 2 · Push propio | `██████████░░` 88% | 6 | 2 | 0 |
+| Fase 1 · Leer correo | `███████████░` 94% | 8 | 1 | 0 |
+| Fase 2 · Push propio | `███████████░` 94% | 7 | 1 | 0 |
 | Fase 3 · Organizar | `███████░░░░░` 60% | 3 | 0 | 2 |
 | Fase 4 · Escribir | `█████░░░░░░░` 42% | 2 | 1 | 3 |
 | Fase 5 · Buscar | `██████░░░░░░` 50% | 1 | 1 | 1 |
@@ -98,7 +98,7 @@ Las versiones las crea [release-please](https://github.com/googleapis/release-pl
 <!-- features:start -->
 ### Fase 1 · Leer correo
 - [x] Cuenta iCloud con contraseña de app
-- [ ] 🚧 Gmail con Iniciar sesión con Google (falta el client ID de Google Cloud)
+- [x] Gmail con Iniciar sesión con Google (OAuth y PKCE)
 - [x] Cuenta IMAP propia con servidor de salida SMTP
 - [x] Outlook con Iniciar sesión con Microsoft (OAuth y PKCE)
 - [x] Sincronización de carpetas y encabezados (CONDSTORE / QRESYNC)
@@ -115,7 +115,7 @@ Las versiones las crea [release-please](https://github.com/googleapis/release-pl
 - [x] Despliegue en Docker detrás de nginx y Cloudflare Tunnel
 - [ ] 🚧 Aviso real en el iPhone (falta instalar en el dispositivo)
 - [x] Relay renueva el token de Outlook
-- [ ] 🚧 Relay renueva el token de Google
+- [x] Relay renueva el token de Google
 
 ### Fase 3 · Organizar
 - [x] Leído / no leído y destacar

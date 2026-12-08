@@ -17,7 +17,7 @@ GATO_OUTLOOK_CLIENT_ID = 613617bf-ffcb-47e5-a774-0bca6dac39c3
 //   - Data access → add scope https://mail.google.com/
 //   - Clients → Create client → type iOS, bundle ID dev.moscoso.gato
 // Paste the Client ID (…apps.googleusercontent.com). Not a secret: no client secret exists.
-GATO_GOOGLE_CLIENT_ID = REPLACE_WITH_GOOGLE_CLIENT_ID
+GATO_GOOGLE_CLIENT_ID = 780851138823-9enb39sjk87659jdistcah7i1tvsdsrs.apps.googleusercontent.com
 
 // APNs environment reported to the relay with the device token (POST /v1/devices "env").
 // Debug builds use the development (sandbox) push environment; Release uses production.
