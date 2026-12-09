@@ -20,12 +20,12 @@ Cliente de correo personal para iPhone y Mac, al estilo de Airmail, con **push p
 
 <!-- progress:start -->
 
-**Funcionalidades: 67%** `█████████████░░░░░░░`
+**Funcionalidades: 69%** `██████████████░░░░░░`
 
 | Fase | Progreso | Listo | En curso | Pendiente |
 |---|---|:-:|:-:|:-:|
 | Fase 1 · Leer correo | `███████████░` 94% | 8 | 1 | 0 |
-| Fase 2 · Push propio | `███████████░` 94% | 7 | 1 | 0 |
+| Fase 2 · Push propio | `████████████` 100% | 9 | 0 | 0 |
 | Fase 3 · Organizar | `███████░░░░░` 60% | 3 | 0 | 2 |
 | Fase 4 · Escribir | `█████░░░░░░░` 42% | 2 | 1 | 3 |
 | Fase 5 · Buscar | `██████░░░░░░` 50% | 1 | 1 | 1 |
@@ -42,18 +42,19 @@ flowchart LR
         App["App Gato<br/>SwiftUI + GatoKit"]
         NSE["Notification Service<br/>Extension"]
     end
-    subgraph Mac["Docker en la Mac"]
-        CF["cloudflared"] --> NG["nginx :8443"] --> RL["gato-relay<br/>(Rust)"] --> PG[("Postgres")]
+    subgraph CF["Cloudflare"]
+        RL["gato-relay<br/>Worker + cron por minuto"] --> D1[("D1")]
     end
     App -- "IMAP / SMTP directo" --> Prov["Gmail · iCloud · Outlook · IMAP"]
-    App -- "HTTPS firmado con PSK" --> CF
-    RL -- "IMAP IDLE" --> Prov
+    App -- "HTTPS firmado con PSK<br/>mail.moscoso.dev" --> RL
+    RL -- "IMAP cada minuto" --> Prov
     RL -- "APNs" --> NSE
 ```
 
 - **La app** sincroniza, lee y envía directamente contra cada proveedor. Las contraseñas viven en el Llavero.
 - **El relay** solo vigila el INBOX y manda el aviso. Recibe los secretos sellados con el PSK y los guarda cifrados con su llave maestra.
-- **El acceso** entra solo por Cloudflare Tunnel. La Mac no abre puertos.
+- **El relay corre en Cloudflare** ([`relay-worker`](relay-worker)): sin servidor propio y dentro del plan gratis. Con la app cerrada, el aviso llega hasta 60 s después.
+- **La alternativa** es el relay en Rust con Docker en la Mac ([`infra`](infra)): IMAP IDLE (aviso inmediato), Postgres y Cloudflare Tunnel, sin abrir puertos.
 
 ## Repositorio
 
@@ -61,7 +62,8 @@ flowchart LR
 |---|---|
 | [`apps/apple`](apps/apple) | App para iPhone y Mac (SwiftUI, XcodeGen) y extensión de notificaciones |
 | [`packages/GatoKit`](packages/GatoKit) | Motor compartido: modelos, SQLite con FTS5, MIME, sanitizador, IMAP/SMTP, protocolo del relay |
-| [`relay`](relay) | Relay de push en Rust: IMAP IDLE, APNs, API firmada, Postgres |
+| [`relay`](relay) | Relay de push en Rust (alternativa en Docker): IMAP IDLE, APNs, API firmada, Postgres |
+| [`relay-worker`](relay-worker) | El relay de producción en Cloudflare Workers + D1: revisa cada minuto, sin servidor |
 | [`infra`](infra) | Docker Compose, nginx, Cloudflare Tunnel y el entorno de pruebas (Dovecot, Mailpit, Postgres) |
 | [`docs`](docs) | Contrato del protocolo app ↔ relay, notas de implementación y diseño |
 
@@ -87,7 +89,7 @@ cd apps/apple && xcodegen generate && open Gato.xcodeproj
 
 La app trae **datos de ejemplo** para explorar la interfaz sin cuentas: botón *Probar con datos de ejemplo* o `GATO_SAMPLE=1`.
 
-Despliegue del relay en la Mac: [infra/README.md](infra/README.md). Protocolo: [docs/relay-protocol.md](docs/relay-protocol.md).
+Despliegue del relay: en Cloudflare, [relay-worker/README.md](relay-worker/README.md); en la Mac con Docker, [infra/README.md](infra/README.md). Protocolo: [docs/relay-protocol.md](docs/relay-protocol.md).
 
 ## Versiones
 
@@ -113,7 +115,8 @@ Las versiones las crea [release-please](https://github.com/googleapis/release-pl
 - [x] Envío por APNs con vista previa configurable
 - [x] Emparejamiento app ↔ relay por QR
 - [x] Despliegue en Docker detrás de nginx y Cloudflare Tunnel
-- [ ] 🚧 Aviso real en el iPhone (falta instalar en el dispositivo)
+- [x] Relay en Cloudflare Workers + D1 (revisión por minuto, plan gratis)
+- [x] Aviso real en el iPhone
 - [x] Relay renueva el token de Outlook
 - [x] Relay renueva el token de Google
 

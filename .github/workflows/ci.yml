@@ -58,6 +58,39 @@ jobs:
         if: always()
         run: docker compose -f ../infra/test/docker-compose.yml down -v || true
 
+  relay-worker:
+    name: Relay Worker (Cloudflare)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: relay-worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.2
+          cache: npm
+          cache-dependency-path: relay-worker/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npx tsc --noEmit
+      # The IMAP client and the whole minute check run against the Dovecot of infra/test.
+      - name: Dovecot de pruebas
+        run: docker compose -f ../infra/test/docker-compose.yml up -d --build --wait dovecot
+      - name: Pruebas
+        run: npx vitest run
+        env:
+          GATO_IMAP_IT: "1"
+      - name: Bundle de despliegue (sin subir)
+        run: npx cf deploy --dry-run
+        env:
+          DO_NOT_TRACK: "1"
+          WRANGLER_SEND_METRICS: "false"
+      - name: Bajar el entorno de pruebas
+        if: always()
+        run: docker compose -f ../infra/test/docker-compose.yml down -v || true
+
   relay-image:
     name: Imagen Docker del relay (arm64)
     runs-on: ubuntu-24.04-arm

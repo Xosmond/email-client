@@ -236,7 +236,7 @@ struct RelayView: View {
             let account = model.account(w.id)
             let since = w.since.map { "desde " + $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
             let (state, tone): (String, StatusPill.Tone) = switch w.state {
-            case "idle": ("IDLE", .ok)
+            case "idle": ("Vigilando", .ok)
             case "polling": ("Cada 2 min", .warn)
             case "connecting": ("Conectando", .warn)
             case "backoff": ("Reintentando", .warn)
