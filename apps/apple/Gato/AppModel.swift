@@ -63,6 +63,8 @@ final class AppModel {
     private(set) var secrets: any SecretStore
     private var engine: MailEngine?
     private var observation: StoreObservation?
+    /// Accounts and preferences shared with the user's other devices through iCloud (live mode).
+    private var cloud: CloudSync?
 
     /// Bumped on every committed DB change; views reload with `.task(id:)`.
     private(set) var revision = 0
@@ -82,7 +84,9 @@ final class AppModel {
     var relayError: String?
     var previewMode: PreviewMode {
         didSet {
+            guard previewMode != oldValue else { return }
             SharedContainer.defaults.set(previewMode.rawValue, forKey: "previewMode")
+            cloud?.didChange(.previewMode, to: previewMode.rawValue)
             Task { await registerDeviceIfPossible() }
         }
     }
@@ -127,13 +131,17 @@ final class AppModel {
         }
         reloadAccounts()
         if mode == .live {
+            // Secrets saved before iCloud Keychain sync existed become synchronizable (once).
+            if let keychain = secrets as? KeychainStore { _ = try? keychain.migrateToSynchronizable() }
             engine = MailEngine(store: store, secrets: secrets, onState: { id, state in
                 Task { @MainActor in AppModel.shared.accountStates[id] = state }
             })
             relayURL = secrets.relayConfiguration()?.baseURL
             relayPaired = relayURL != nil
+            startCloudSync()
         } else {
             engine = nil
+            cloud = nil
             relayURL = URL(string: "https://mail.moscoso.dev")
             relayPaired = true
             relayStatus = SampleData.relayStatus()
@@ -185,7 +193,9 @@ final class AppModel {
 
     func didBecomeActive() {
         guard mode == .live, let engine else { return }
+        reloadRelayPairing()
         Task {
+            await cloud?.pull()
             await engine.syncAll()
             await engine.startWatching()
         }
@@ -243,7 +253,11 @@ final class AppModel {
 
     /// Name shown in From (the account label is not a person's name).
     var senderName: String {
-        didSet { UserDefaults.standard.set(senderName, forKey: "senderName") }
+        didSet {
+            guard senderName != oldValue else { return }
+            UserDefaults.standard.set(senderName, forKey: "senderName")
+            cloud?.didChange(.senderName, to: senderName)
+        }
     }
 
     /// Opens the Redactor answering or forwarding a message. Forwarding carries the
@@ -304,6 +318,7 @@ final class AppModel {
         guard let engine else { return }
         _ = try await engine.verify(account, credential: credential)
         try await engine.add(account, secret: secret)
+        cloud?.didSave(account)
         if account.relayEnabled, relayPaired {
             do { try await RelayService(secrets: secrets).register(account) } catch {
                 notice = "La cuenta se agregó, pero el relay respondió: \(error.localizedDescription)"
@@ -320,6 +335,52 @@ final class AppModel {
             try? await RelayService(secrets: secrets).unregister(accountID: account.id)
         }
         if let engine { try? await engine.remove(accountID: account.id) } else { try? store.deleteAccount(id: account.id) }
+        cloud?.didRemove(accountID: account.id)
+    }
+
+    // MARK: - iCloud sync
+
+    private func startCloudSync() {
+        let sync = CloudSync(
+            store: store,
+            removeAccount: { [weak self] id in
+                // Removed on another device, which already dropped it from the relay and
+                // (through iCloud Keychain) its secret: only the local copy is left.
+                guard let self else { return }
+                if let engine { try? await engine.remove(accountID: id) } else { try? store.deleteAccount(id: id) }
+            },
+            applySetting: { [weak self] setting, value in
+                guard let self else { return }
+                switch setting {
+                case .previewMode: if let mode = PreviewMode(rawValue: value) { previewMode = mode }
+                case .senderName: senderName = value
+                }
+            },
+            onAccountsAdded: { [weak self] in
+                guard let engine = self?.engine else { return }
+                Task {
+                    await engine.syncAll()
+                    await engine.startWatching()
+                }
+            })
+        cloud = sync
+        // Upload only preferences the user actually set, so a fresh device does not
+        // overwrite the other one's choices with its defaults.
+        var local: [CloudSetting: String] = [:]
+        if SharedContainer.defaults.string(forKey: "previewMode") != nil { local[.previewMode] = previewMode.rawValue }
+        if !senderName.isEmpty { local[.senderName] = senderName }
+        Task { await sync.start(local: local) }
+    }
+
+    /// The relay pairing lives in iCloud Keychain: it can show up (or go away) because of
+    /// another device while the app runs.
+    private func reloadRelayPairing() {
+        let url = secrets.relayConfiguration()?.baseURL
+        guard url != relayURL else { return }
+        relayURL = url
+        relayPaired = url != nil
+        relayStatus = nil
+        if relayPaired { Task { await registerDeviceIfPossible() } }
     }
 
     // MARK: - Relay
