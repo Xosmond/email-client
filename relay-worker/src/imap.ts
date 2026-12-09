@@ -208,6 +208,20 @@ export class ImapClient {
     return info;
   }
 
+  /**
+   * Unread messages in a mailbox, from STATUS (UNSEEN): one command, no SELECT. Sent before
+   * EXAMINE (RFC 3501 advises against STATUS on the selected mailbox). Null when refused.
+   */
+  async unseen(mailbox: string): Promise<number | null> {
+    const r = await this.command(["STATUS ", ...astring(mailbox), " (UNSEEN)"]);
+    if (r.status !== "OK") return null;
+    for (const u of r.untagged) {
+      const m = /^\* STATUS .*\bUNSEEN (\d+)/i.exec(latin1(u).trimEnd());
+      if (m) return Number(m[1]);
+    }
+    return null;
+  }
+
   /** Highest UID in the selected mailbox (0 when empty): for servers without UIDNEXT. */
   async highestUid(): Promise<number> {
     const r = await this.command(["UID FETCH * (UID)"]);

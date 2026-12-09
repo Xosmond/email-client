@@ -210,6 +210,12 @@ public struct RelayClient: Sendable {
         try await send("POST", "/v1/test-notification", expect: 202)
     }
 
+    /// Asks the relay to recount unread mail now and push the icon's number to every device.
+    /// Only the Workers relay has it: `relay/` answers 404 (`RelayError.http(404, …)`).
+    public func requestCheck() async throws {
+        try await send("POST", "/v1/check", expect: 202)
+    }
+
     // MARK: - Request building
 
     /// Builds a signed request. Exposed for tests.

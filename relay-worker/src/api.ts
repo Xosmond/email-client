@@ -4,9 +4,9 @@ import { PREVIEWS } from "./apns";
 import { decodeKey, masterEncrypt, unseal, verifyRequest } from "./crypto";
 import * as db from "./db";
 import { missingSecrets, VERSION, type Env } from "./env";
-import { Notifier } from "./notify";
+import { BADGE_KEY, Notifier } from "./notify";
 import { validClientId, validTenant } from "./oauth";
-import { runOne, type Connect } from "./poll";
+import { checkAll, runOne, type Connect } from "./poll";
 import { b64encode, errorResponse, isoNow, json } from "./util";
 
 export const MAX_BODY = 64 * 1024;
@@ -135,6 +135,8 @@ async function postDevice(env: Env, body: Uint8Array, now: number): Promise<Resp
     return bad("bundle_id is invalid");
   }
   await db.upsertDevice(env.DB, { apns_token: token, env: r.env, bundle_id: r.bundle_id, preview: r.preview as "full" }, isoNow(now));
+  // A new (or reinstalled) device has no badge yet: the next check pushes the current one.
+  await db.deleteMeta(env.DB, BADGE_KEY);
   console.log(JSON.stringify({ event: "device registered", env: r.env }));
   return new Response(null, { status: 204 });
 }
@@ -160,6 +162,16 @@ async function status(env: Env, now: number): Promise<Response> {
   });
 }
 
+/**
+ * POST /v1/check: the app changed something on the server (read, archived…) and wants the
+ * badge on every device to follow now rather than at the next minute. Healthy accounts only:
+ * one in backoff or auth_error keeps its schedule. The lease drops overlapping runs.
+ */
+export async function checkNow(env: Env, connect: Connect, now = Date.now()): Promise<void> {
+  const healthy = (await db.listAccounts(env.DB)).filter((a) => a.enabled && (a.state === "idle" || a.state === "connecting"));
+  await checkAll(env, connect, healthy, new Notifier(env), now);
+}
+
 export async function handle(req: Request, env: Env, ctx: ExecutionContext, connect: Connect, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   if (url.pathname === "/healthz" && req.method === "GET") return new Response("ok");
@@ -168,6 +180,7 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, conn
     ["PUT", /^\/v1\/accounts\/([^/]+)$/], ["DELETE", /^\/v1\/accounts\/([^/]+)$/],
     ["POST", /^\/v1\/devices$/], ["DELETE", /^\/v1\/devices\/([^/]+)$/],
     ["GET", /^\/v1\/status$/], ["POST", /^\/v1\/test-notification$/],
+    ["POST", /^\/v1\/check$/],
   ];
   const index = routes.findIndex(([m, re]) => m === req.method && re.test(url.pathname));
   const route = routes[index];
@@ -199,8 +212,11 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, conn
         return new Response(null, { status: 204 });
       case 4: // GET /v1/status
         return await status(env, now);
-      default: // POST /v1/test-notification
+      case 5: // POST /v1/test-notification
         ctx.waitUntil(new Notifier(env).notifyTest().then((n) => console.log(JSON.stringify({ event: "test notification", pushes: n }))));
+        return new Response(null, { status: 202 });
+      default: // POST /v1/check
+        ctx.waitUntil(checkNow(env, connect));
         return new Response(null, { status: 202 });
     }
   } catch (e) {

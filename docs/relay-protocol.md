@@ -147,6 +147,12 @@ Idempotente. El relay también borra solo un dispositivo cuando APNs responde `4
 ### `POST /v1/test-notification` → `202`
 Sin cuerpo. Manda un aviso de prueba a todos los dispositivos ("Enviar aviso de prueba" en la pantalla Relay).
 
+### `POST /v1/check` → `202`
+Sin cuerpo. La app cambió algo en el servidor (leyó, archivó, borró) y quiere que el número del ícono
+siga ya en todos los dispositivos, sin esperar la próxima revisión. El relay revisa enseguida las
+cuentas sanas (las que están en `backoff` o `auth_error` siguen su calendario) y manda el número si
+cambió. Solo el relay en Workers lo implementa; `relay/` responde `404` y la app lo ignora.
+
 ### `GET /healthz` → `200 ok`
 Sin firma. nginx no lo expone hacia afuera (solo `/v1/`).
 
@@ -179,6 +185,16 @@ Según `preview` del dispositivo:
 | `none` | `Correo nuevo` | `Abre Gato para leerlo` |
 
 `subtitle` siempre es la etiqueta de la cuenta. Más de 5 correos nuevos de golpe en la misma cuenta → un solo aviso "N correos nuevos".
+
+### Número del ícono (solo el relay en Workers)
+
+En cada revisión el relay lee los no leídos del INBOX con `STATUS INBOX (UNSEEN)` y suma los de
+todas las cuentas activas. Ese total es el número del ícono, igual para todos los dispositivos:
+
+- Los avisos de correo nuevo lo llevan en `aps.badge`.
+- Si cambió sin correo nuevo (leído en otro dispositivo o en el webmail, cuenta quitada), manda un
+  push solo con el número, sin banner ni sonido: `{ "aps": { "badge": 4 } }`.
+- No repite un número que ya mandó. Un dispositivo recién registrado recibe el actual en la siguiente revisión.
 
 ## 7. Identificadores Apple (propuestos, el dueño los confirma)
 

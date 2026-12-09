@@ -1,5 +1,6 @@
 // The minute-by-minute check that replaces IMAP IDLE: for each due account, log in, compare
-// INBOX's next UID with what was seen last time, and announce what is new.
+// INBOX's next UID with what was seen last time, and announce what is new. Each check also
+// reads INBOX's unread count, which the relay sums into the app icon's badge.
 import { SUMMARY_THRESHOLD } from "./apns";
 import { decodeKey, masterDecrypt, masterEncrypt } from "./crypto";
 import * as db from "./db";
@@ -85,6 +86,9 @@ export async function checkAccount(env: Env, connect: Connect, a: db.AccountRow,
     await imap.greeting();
     if (bearer) await imap.authenticateXOAuth2(a.username, bearer);
     else await imap.login(a.username, secret);
+    // Before EXAMINE: STATUS is meant for mailboxes that are not selected.
+    const unseen = await imap.unseen(MAILBOX).catch(() => null);
+    if (unseen !== null && unseen !== a.unseen) await db.setUnseen(env.DB, a.id, unseen);
     const info = await imap.examine(MAILBOX);
     const nowIso = isoNow(now);
     const stored = await db.getMailboxState(env.DB, a.id, MAILBOX);
@@ -100,16 +104,19 @@ export async function checkAccount(env: Env, connect: Connect, a: db.AccountRow,
         const newLast = Math.max(stored.last_uid, ...msgs.map((m) => m.uid));
         const toNotify = selectForNotification(msgs, a.email, a.username);
         const ctx = { accountId: a.id, label: a.label, mailbox: MAILBOX, uidValidity: info.uidValidity };
+        // The alert carries the new total, so the icon changes with the banner.
+        const badge = unseen === null ? undefined : await db.badgeTotal(env.DB);
         if (toNotify.length > SUMMARY_THRESHOLD || expected > ENVELOPE_LIMIT) {
           if (toNotify.length > 0) {
             const uid = Math.max(...toNotify.map((m) => m.uid));
-            pushes += await notifier.notifyAlert(ctx, { kind: "summary", count: toNotify.length, uid });
+            pushes += await notifier.notifyAlert(ctx, { kind: "summary", count: toNotify.length, uid }, badge);
           }
         } else {
           for (const m of toNotify) {
-            pushes += await notifier.notifyAlert(ctx, { kind: "message", sender: m.sender, subject: m.subject, uid: m.uid });
+            pushes += await notifier.notifyAlert(ctx, { kind: "message", sender: m.sender, subject: m.subject, uid: m.uid }, badge);
           }
         }
+        if (badge !== undefined && pushes > 0) await notifier.badgeSent(badge);
         // Saved after the pushes: a crash in between repeats an alert rather than losing it.
         await db.setMailboxState(env.DB, a.id, MAILBOX, info.uidValidity, newLast, nowIso);
       }
@@ -146,6 +153,15 @@ export async function runOne(env: Env, connect: Connect, a: db.AccountRow, notif
   return result;
 }
 
+/** Checks the given accounts (a few at a time), then pushes the badge if the total changed. */
+export async function checkAll(env: Env, connect: Connect, accounts: db.AccountRow[], notifier: Notifier, now: number): Promise<void> {
+  for (let i = 0; i < accounts.length; i += CONCURRENCY) {
+    await Promise.all(accounts.slice(i, i + CONCURRENCY).map((a) => runOne(env, connect, a, notifier, now)));
+  }
+  // Also when nothing was due: a removed account changes the total too.
+  await notifier.syncBadge().catch((e) => console.error(JSON.stringify({ event: "badge failed", error: String(e).slice(0, 160) })));
+}
+
 export async function runScheduled(env: Env, connect: Connect, now = Date.now()): Promise<void> {
   const missing = missingSecrets(env);
   if (missing.length > 0) {
@@ -154,9 +170,7 @@ export async function runScheduled(env: Env, connect: Connect, now = Date.now())
   }
   const due = await db.dueAccounts(env.DB, now);
   const notifier = new Notifier(env);
-  for (let i = 0; i < due.length; i += CONCURRENCY) {
-    await Promise.all(due.slice(i, i + CONCURRENCY).map((a) => runOne(env, connect, a, notifier, now)));
-  }
+  await checkAll(env, connect, due, notifier, now);
   if (new Date(now).getUTCMinutes() === 0) {
     await db.pruneNotifications(env.DB, isoNow(now - 30 * 24 * 60 * MINUTE));
   }

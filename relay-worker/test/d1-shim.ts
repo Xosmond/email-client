@@ -1,5 +1,5 @@
 // A minimal D1Database over Node's built-in SQLite, for tests outside workerd.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -25,7 +25,10 @@ class Statement {
 export function memoryD1(): D1Database {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  db.exec(readFileSync(join(__dirname, "..", "migrations", "0001_init.sql"), { encoding: "utf8" }));
+  const dir = join(__dirname, "..", "migrations");
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) {
+    db.exec(readFileSync(join(dir, f), { encoding: "utf8" }));
+  }
   const shim = {
     prepare: (sql: string) => new Statement(db, sql),
     batch: async (stmts: Statement[]) => Promise.all(stmts.map((s) => s.run())),
