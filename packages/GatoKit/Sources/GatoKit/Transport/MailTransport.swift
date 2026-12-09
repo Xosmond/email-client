@@ -171,6 +171,9 @@ public protocol MailTransport: Sendable {
     func select(_ path: String) async throws -> FolderStatus
     /// SELECT … (QRESYNC (uidvalidity modseq)). Only when `capabilities().qresync`.
     func selectResync(_ path: String, uidValidity: UInt32, modseq: UInt64) async throws -> ResyncResult
+    /// Makes `path` the selected folder, skipping the SELECT round trip when it already is.
+    /// Returns its UIDVALIDITY. For reading by UID; syncs use `select` for fresh counts.
+    func ensureSelected(_ path: String) async throws -> UInt32
 
     /// UID FETCH headers (envelope, flags, size, structure, References) for UIDs ≥ `from`.
     func fetchHeaders(uidsFrom: UInt32) async throws -> [RemoteHeader]
@@ -180,8 +183,11 @@ public protocol MailTransport: Sendable {
     func fetchFlags(uids range: ClosedRange<UInt32>) async throws -> [UInt32: MessageFlags]
     /// CONDSTORE: flags changed since `modseq`.
     func fetchFlagsChanged(since modseq: UInt64) async throws -> [UInt32: MessageFlags]
-    /// The full RFC 822 message, refusing anything larger than `maxBytes`.
-    func fetchRawMessage(uid: UInt32, maxBytes: Int) async throws -> Data
+    /// The full RFC 822 message (BODY.PEEK: does not set \\Seen), refusing anything larger than
+    /// `maxBytes`. With `knownSize` (from the header sync) it skips asking the server for it.
+    func fetchRawMessage(uid: UInt32, maxBytes: Int, knownSize: Int?) async throws -> Data
+    /// Several full messages in one UID FETCH (BODY.PEEK), keyed by UID. Missing UIDs are absent.
+    func fetchRawMessages(uids: [UInt32]) async throws -> [UInt32: Data]
 
     func store(_ flags: MessageFlags, add: Bool, uids: [UInt32]) async throws
     func move(uids: [UInt32], to path: String) async throws
@@ -199,6 +205,20 @@ public protocol MailTransport: Sendable {
     /// Starts IDLE on a dedicated connection; the stream ends when `stopIdle` is called.
     func idle(_ path: String) async throws -> AsyncStream<IdleEvent>
     func stopIdle() async
+}
+
+extension MailTransport {
+    public func ensureSelected(_ path: String) async throws -> UInt32 { try await select(path).uidValidity }
+
+    public func fetchRawMessage(uid: UInt32, maxBytes: Int) async throws -> Data {
+        try await fetchRawMessage(uid: uid, maxBytes: maxBytes, knownSize: nil)
+    }
+
+    public func fetchRawMessages(uids: [UInt32]) async throws -> [UInt32: Data] {
+        var out: [UInt32: Data] = [:]
+        for uid in uids { out[uid] = try? await fetchRawMessage(uid: uid, maxBytes: .max, knownSize: nil) }
+        return out
+    }
 }
 
 /// Builds transports for accounts.

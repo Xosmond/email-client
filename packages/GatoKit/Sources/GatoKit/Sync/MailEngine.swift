@@ -84,7 +84,12 @@ public actor MailEngine {
 
     public func loadBody(messageID: Int64) async throws {
         guard let message = try store.message(id: messageID), let account = try store.account(id: message.accountID) else { return }
-        try await engine(for: account).loadBody(messageID: messageID)
+        // Getting the engine can mean reading the Keychain and refreshing an OAuth token.
+        var laps = Laps()
+        let e = try await engine(for: account)
+        laps.lap("engine")
+        Perf.log.debug("body msg=\(messageID) \(laps.summary, privacy: .public)")
+        try await e.loadBody(messageID: messageID)
     }
 
     /// For a tapped notification: find the message, syncing its inbox first if needed.

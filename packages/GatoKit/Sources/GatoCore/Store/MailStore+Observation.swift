@@ -13,8 +13,10 @@ extension MailStore {
     /// the mail tables, so the UI can re-query. Sync and the action queue write from other
     /// tasks; this is how the lists update instantly.
     public func observeChanges(_ onChange: @escaping @MainActor @Sendable () -> Void) -> StoreObservation {
+        // Not `bodies`: no list shows them, and the reader loads its own. Saving a body (opening
+        // a message, prefetch) must not make every list re-query.
         let observation = DatabaseRegionObservation(tracking: Table("accounts"), Table("folders"), Table("messages"),
-                                                    Table("message_folders"), Table("bodies"), Table("actions"))
+                                                    Table("message_folders"), Table("actions"))
         let cancellable = observation.start(in: writer, onError: { _ in }, onChange: { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { onChange() } }
         })

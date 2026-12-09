@@ -5,22 +5,34 @@ actor AsyncLock {
     private var locked = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    func lock() async {
+    /// `urgent` waiters (a message the user opened) go ahead of queued background work.
+    func lock(urgent: Bool = false) async {
         if !locked { locked = true; return }
-        await withCheckedContinuation { waiters.append($0) }
+        await withCheckedContinuation { if urgent { waiters.insert($0, at: 0) } else { waiters.append($0) } }
     }
 
     func unlock() {
         if waiters.isEmpty { locked = false } else { waiters.removeFirst().resume() }
     }
 
-    func run<T: Sendable>(_ body: @Sendable () async throws -> T) async rethrows -> T {
-        await lock()
+    /// With a `label`, logs how long the caller waited for the connection and how long it held
+    /// it (Perf), to see what an opened message waits behind.
+    func run<T: Sendable>(_ label: String? = nil, urgent: Bool = false,
+                          _ body: @Sendable () async throws -> T) async rethrows -> T {
+        let requested = ContinuousClock.now
+        await lock(urgent: urgent)
+        let acquired = ContinuousClock.now
+        func report(_ outcome: String) {
+            guard let label else { return }
+            Perf.log.debug("conn \(label, privacy: .public) wait=\(Perf.ms(acquired - requested))ms held=\(Perf.since(acquired))ms \(outcome, privacy: .public)")
+        }
         do {
             let value = try await body()
+            report("ok")
             unlock()
             return value
         } catch {
+            report("error")
             unlock()
             throw error
         }
@@ -39,6 +51,18 @@ public struct SyncTuning: Sendable {
     public var maxBodyBytes = 25 * 1024 * 1024
     /// Poll interval when the server has no IDLE.
     public var pollInterval: TimeInterval = 120
+    /// Background download of inbox bodies after each inbox sync, so opening reads from disk.
+    /// 0 turns it off (the default; the app turns it on).
+    public var prefetchCount = 0
+    /// Only messages newer than this many days.
+    public var prefetchDays = 30
+    /// Skip messages larger than this (big attachments): they still load when opened.
+    public var prefetchMaxMessageBytes: Int64 = 1024 * 1024
+    /// One UID FETCH per batch; an opened message waits at most for the batch in flight.
+    public var prefetchBatchCount = 8
+    public var prefetchBatchBytes: Int64 = 768 * 1024
+    /// Checked before each batch (the app says no on Low Data Mode).
+    public var prefetchAllowed: @Sendable () -> Bool = { true }
     public init() {}
 }
 
@@ -59,6 +83,8 @@ public actor AccountSyncEngine {
     let tuning: SyncTuning
     private let connection = AsyncLock()
     private var idleTask: Task<Void, Never>?
+    private var prefetchTask: Task<Void, Never>?
+    private var prefetchAgain = false
     public private(set) var state: AccountSyncState = .idle(nil)
     private let onState: @Sendable (String, AccountSyncState) -> Void
 
@@ -80,7 +106,7 @@ public actor AccountSyncEngine {
 
     @discardableResult
     public func syncFolders() async throws -> [Folder] {
-        try await connection.run { [transport, store, account] in
+        try await connection.run("folders \(account.imapHost)") { [transport, store, account] in
             try await transport.connect()
             let remote = try await transport.listFolders().filter(\.selectable)
             var seenRoles = Set<FolderRole>()
@@ -138,7 +164,7 @@ public actor AccountSyncEngine {
     public func sync(folder initial: Folder, window: Int? = nil) async throws {
         let accountID = account.id
         let tuning = self.tuning
-        try await connection.run { [transport, store] in
+        try await connection.run("sync \(account.imapHost) \(initial.role.rawValue)") { [transport, store] in
             try await transport.connect()
             let caps = await transport.capabilities()
             var folder = initial
@@ -201,26 +227,124 @@ public actor AccountSyncEngine {
                                        highestModseq: status.highestModseq.map { Int64(clamping: $0) },
                                        lastSeenUID: newest > 0 ? newest : nil)
         }
+        // New inbox mail (IDLE, push, pull to refresh): have its body ready before it is opened.
+        if initial.role == .inbox { schedulePrefetch() }
     }
 
     // MARK: - Bodies
 
     /// Downloads, parses and stores the body of a message (on demand, when it is opened).
     public func loadBody(messageID: Int64) async throws {
+        var laps = Laps()
         let locations = try store.locations(messageID: messageID).filter { $0.uid != nil }
         guard let (folder, uid) = locations.first(where: { $0.folder.role == .inbox }) ?? locations.first,
               let uid else { throw TransportError.server("El correo aún no tiene UID en el servidor") }
         let maxBytes = tuning.maxBodyBytes
-        let raw = try await connection.run { [transport] in
-            try await transport.connect()
-            let status = try await transport.select(folder.path)
-            if let v = folder.uidValidity, v != Int64(status.uidValidity) {
-                throw TransportError.server("UIDVALIDITY cambió; sincroniza de nuevo")
+        let knownSize = (try? store.message(id: messageID)).flatMap { $0.size > 0 ? Int($0.size) : nil }
+        laps.lap("prep")
+        let requested = ContinuousClock.now
+        let raw: Data
+        let io: Laps
+        do {
+            (raw, io) = try await connection.run(urgent: true) { [transport] in
+                // Time spent waiting for the connection (a sync, an action) is its own lap.
+                var io = Laps(start: requested)
+                io.lap("lock")
+                try await transport.connect()
+                io.lap("connect")
+                let uidValidity = try await transport.ensureSelected(folder.path)
+                io.lap("select")
+                if let v = folder.uidValidity, v != Int64(uidValidity) {
+                    throw TransportError.server("UIDVALIDITY cambió; sincroniza de nuevo")
+                }
+                let data = try await transport.fetchRawMessage(uid: UInt32(uid), maxBytes: maxBytes, knownSize: knownSize)
+                io.lap("fetch")
+                return (data, io)
             }
-            return try await transport.fetchRawMessage(uid: UInt32(uid), maxBytes: maxBytes)
+        } catch {
+            Perf.log.debug("body msg=\(messageID) host=\(self.account.imapHost, privacy: .public) failed after \(laps.total)ms: \(Self.describe(error), privacy: .public)")
+            throw error
         }
+        laps.note(io.items.joined(separator: " "))
+        laps.note("kb=\(Perf.kb(raw.count))")
+        laps.restart()
         let parsed = try MIMEParser.parse(raw)
+        laps.lap("parse")
         try store.saveBody(messageID: messageID, parsed: parsed, rawSize: raw.count)
+        laps.lap("save")
+        Perf.log.debug("body msg=\(messageID) host=\(self.account.imapHost, privacy: .public) \(laps.summary, privacy: .public)")
+    }
+
+    // MARK: - Prefetch
+
+    /// Starts (or queues one more round of) the background body download. Never blocks the caller.
+    func schedulePrefetch() {
+        guard tuning.prefetchCount > 0 else { return }
+        if prefetchTask != nil { prefetchAgain = true; return }
+        prefetchTask = Task { [weak self] in await self?.runPrefetch() }
+    }
+
+    private func runPrefetch() async {
+        repeat {
+            prefetchAgain = false
+            await prefetchBodies()
+        } while prefetchAgain && !Task.isCancelled
+        prefetchTask = nil
+    }
+
+    /// Downloads the bodies of the newest inbox messages that have none yet (BODY.PEEK: nothing
+    /// is marked read), in small batches so an opened message never waits long behind it.
+    /// Returns how many bodies it stored.
+    @discardableResult
+    public func prefetchBodies(now: Date = Date()) async -> Int {
+        guard tuning.prefetchCount > 0,
+              let inbox = try? store.folder(accountID: account.id, role: .inbox), let folderID = inbox.id else { return 0 }
+        let since = now.addingTimeInterval(-Double(tuning.prefetchDays) * 86_400)
+        guard let candidates = try? store.bodyPrefetchCandidates(folderID: folderID, since: since,
+                                                                 maxBytes: tuning.prefetchMaxMessageBytes,
+                                                                 limit: tuning.prefetchCount),
+              !candidates.isEmpty else { return 0 }
+        var batches: [[(messageID: Int64, uid: Int64, size: Int64)]] = [[]]
+        var batchBytes: Int64 = 0
+        for c in candidates {
+            if !batches[batches.count - 1].isEmpty,
+               batches[batches.count - 1].count >= tuning.prefetchBatchCount || batchBytes + c.size > tuning.prefetchBatchBytes {
+                batches.append([])
+                batchBytes = 0
+            }
+            batches[batches.count - 1].append(c)
+            batchBytes += c.size
+        }
+        var laps = Laps()
+        var stored = 0
+        var kb = 0
+        for batch in batches {
+            guard !Task.isCancelled, tuning.prefetchAllowed() else { break }
+            do {
+                let raws = try await connection.run("prefetch \(account.imapHost) n=\(batch.count)") { [transport] in
+                    try await transport.connect()
+                    let uidValidity = try await transport.ensureSelected(inbox.path)
+                    if let v = inbox.uidValidity, v != Int64(uidValidity) {
+                        throw TransportError.server("UIDVALIDITY cambió; sincroniza de nuevo")
+                    }
+                    return try await transport.fetchRawMessages(uids: batch.map { UInt32($0.uid) })
+                }
+                var parsed: [(messageID: Int64, parsed: ParsedMessage, rawSize: Int)] = []
+                for c in batch {
+                    guard let raw = raws[UInt32(c.uid)], let p = try? MIMEParser.parse(raw) else { continue }
+                    parsed.append((c.messageID, p, raw.count))
+                    kb += Perf.kb(raw.count)
+                }
+                try store.saveBodies(parsed)
+                stored += parsed.count
+            } catch {
+                Perf.log.debug("prefetch host=\(self.account.imapHost, privacy: .public) stopped: \(Self.describe(error), privacy: .public)")
+                break
+            }
+        }
+        laps.note("stored=\(stored)/\(candidates.count) kb=\(kb) batches=\(batches.count)")
+        Perf.log.debug("prefetch host=\(self.account.imapHost, privacy: .public) \(laps.summary, privacy: .public)")
+        return stored
     }
 
     // MARK: - Actions
@@ -240,7 +364,7 @@ public actor AccountSyncEngine {
     }
 
     func perform(_ action: PendingAction) async throws {
-        try await connection.run { [transport, store] in
+        try await connection.run("action \(account.imapHost) \(action.kind.rawValue)") { [transport, store] in
             try await transport.connect()
             let status = try await transport.select(action.sourceFolderPath)
             if let v = action.uidValidity, v != Int64(status.uidValidity) {
@@ -283,7 +407,7 @@ public actor AccountSyncEngine {
         if try store.folders(accountID: account.id).isEmpty { _ = try await syncFolders() }
         let folders = try searchFolders(max: maxFolders)
         let accountID = account.id
-        return try await connection.run { [transport, store] in
+        return try await connection.run("search \(account.imapHost)") { [transport, store] in
             try await transport.connect()
             var ids: [Int64] = []
             var firstError: (any Error)?
@@ -326,7 +450,7 @@ public actor AccountSyncEngine {
         let path = try store.folder(accountID: account.id, role: .sent)?.path
             ?? MailStore.fallbackPath(for: .sent, kind: account.kind)
         try? await Task.sleep(for: delay)
-        try await connection.run { [transport] in
+        try await connection.run("sentCopy \(account.imapHost)") { [transport] in
             try await transport.connect()
             if try await transport.containsMessage(messageID: messageID, in: path) { return }
             try await transport.append(raw, to: path, flags: .seen)
@@ -348,6 +472,7 @@ public actor AccountSyncEngine {
     public func stopWatching() async {
         idleTask?.cancel()
         idleTask = nil
+        prefetchTask?.cancel()
         await transport.stopIdle()
         if case .watching = state { set(.idle(Date())) }
         if case .polling = state { set(.idle(Date())) }

@@ -11,6 +11,11 @@ actor FakeTransport: MailTransport {
     var caps = TransportCapabilities(idle: true, move: true, uidplus: true)
     var selected: String?
     var log: [String] = []
+    var selectCount = 0
+    /// Single-message fetches with the size the engine already knew.
+    var rawFetches: [(uid: UInt32, knownSize: Int?)] = []
+    /// Bulk (prefetch) fetches.
+    var bulkFetches: [[UInt32]] = []
     var failMoves = 0
 
     func add(_ subject: String, to folder: String = "INBOX", flags: MessageFlags = []) -> UInt32 {
@@ -35,6 +40,7 @@ actor FakeTransport: MailTransport {
     }
     func select(_ path: String) async throws -> FolderStatus {
         selected = path
+        selectCount += 1
         return FolderStatus(uidValidity: uidValidity[path] ?? 1, uidNext: nextUID[path] ?? 1,
                             exists: folders[path]?.count ?? 0, highestModseq: nil)
     }
@@ -44,7 +50,10 @@ actor FakeTransport: MailTransport {
     private func header(_ m: Msg) -> RemoteHeader {
         RemoteHeader(uid: m.uid, messageID: "\(m.subject.lowercased().replacingOccurrences(of: " ", with: "-"))@x",
                      subject: m.subject, from: MailAddress(name: "Ana", address: "ana@x.com"),
-                     date: Date(timeIntervalSince1970: 1_796_000_000 + Double(m.uid)), flags: m.flags)
+                     date: Date(timeIntervalSince1970: 1_796_000_000 + Double(m.uid)), size: raw(m).count, flags: m.flags)
+    }
+    private func raw(_ m: Msg) -> Data {
+        Data("Subject: \(m.subject)\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Cuerpo de \(m.subject)</p>".utf8)
     }
     func fetchHeaders(uidsFrom: UInt32) async throws -> [RemoteHeader] {
         folders[selected!, default: []].filter { $0.uid >= uidsFrom }.map(header)
@@ -56,9 +65,16 @@ actor FakeTransport: MailTransport {
         Dictionary(uniqueKeysWithValues: folders[selected!, default: []].filter { range.contains($0.uid) }.map { ($0.uid, $0.flags) })
     }
     func fetchFlagsChanged(since modseq: UInt64) async throws -> [UInt32: MessageFlags] { [:] }
-    func fetchRawMessage(uid: UInt32, maxBytes: Int) async throws -> Data {
+    func fetchRawMessage(uid: UInt32, maxBytes: Int, knownSize: Int?) async throws -> Data {
         guard let m = folders[selected!]?.first(where: { $0.uid == uid }) else { throw TransportError.server("no uid") }
-        return Data("Subject: \(m.subject)\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Cuerpo de \(m.subject)</p>".utf8)
+        rawFetches.append((uid, knownSize))
+        return raw(m)
+    }
+    func fetchRawMessages(uids: [UInt32]) async throws -> [UInt32: Data] {
+        bulkFetches.append(uids)
+        var out: [UInt32: Data] = [:]
+        for m in folders[selected!, default: []] where uids.contains(m.uid) { out[m.uid] = raw(m) }
+        return out
     }
     func store(_ flags: MessageFlags, add: Bool, uids: [UInt32]) async throws {
         log.append("STORE \(add ? "+" : "-")\(flags.rawValue) \(uids)")

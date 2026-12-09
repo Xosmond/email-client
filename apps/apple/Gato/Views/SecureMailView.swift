@@ -16,6 +16,8 @@ struct SecureMailView {
     let store: MailStore
     @Binding var contentHeight: CGFloat
     var onLink: (URL) -> Void
+    /// Called when the page finished loading (Perf: time until the message is visible).
+    var onFinish: (() -> Void)? = nil
 
     @MainActor
     func makeWebView(context: Context) -> WKWebView {
@@ -94,6 +96,7 @@ struct SecureMailView {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             measure(webView)
+            parent.onFinish?()
         }
 
         /// Height of the content, read from an isolated content world (page JS stays disabled).
