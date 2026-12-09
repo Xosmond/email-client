@@ -13,6 +13,8 @@ struct ReaderView: View {
     @State private var sanitized: SanitizedHTML?
     @State private var document: String?
     @State private var allowRemote = false
+    /// In Junk/Spam: remote images stay blocked even with automatic loading on.
+    @State private var isSpam = false
     @State private var contentHeight: CGFloat = 120
     @State private var attachments: [MailAttachment] = []
     @State private var files: [Int64: URL] = [:]
@@ -126,7 +128,8 @@ struct ReaderView: View {
     private func remoteImagesBanner(_ s: MessageSummary) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.shield").foregroundStyle(Palette.accent).font(.system(size: 14, weight: .semibold))
-            Text("Imágenes remotas bloqueadas").font(.system(size: 12.5)).foregroundStyle(Palette.ink2)
+            Text(isSpam ? "Imágenes remotas bloqueadas: está en spam" : "Imágenes remotas bloqueadas")
+                .font(.system(size: 12.5)).foregroundStyle(Palette.ink2)
             Spacer()
             Menu {
                 Button("Mostrar esta vez") { showRemote(always: false, s) }
@@ -393,7 +396,9 @@ struct ReaderView: View {
         if neighbours.isEmpty {
             neighbours = model.summaries(.inbox, accountID: nil, filter: .all)
         }
-        allowRemote = (try? model.store.allowsRemoteImages(from: message.fromAddress)) ?? false
+        isSpam = ((try? model.store.locations(messageID: messageID)) ?? []).contains { $0.folder.role == .junk }
+        let senderAllowed = (try? model.store.allowsRemoteImages(from: message.fromAddress)) ?? false
+        allowRemote = senderAllowed || (model.loadRemoteImages && !isSpam)
         laps.lap("neighbours")
         if !message.isRead {
             model.perform(.markRead, messageIDs: [messageID], sourceFolderPath: folderPath)

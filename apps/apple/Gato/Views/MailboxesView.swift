@@ -73,6 +73,16 @@ struct MailboxesView: View {
             }
 
             Section {
+                @Bindable var model = model
+                Toggle("Cargar imágenes remotas", isOn: $model.loadRemoteImages)
+                    .font(.system(size: 15))
+            } header: {
+                Text("Lectura")
+            } footer: {
+                Text("Excepto en correos de spam. Al cargarlas, el remitente puede saber que abriste el correo. Los píxeles de rastreo ocultos se quitan siempre.")
+            }
+
+            Section {
                 Button { open(.relay) } label: {
                     HStack(spacing: 11) {
                         Tile(systemImage: "bell", color: model.relayPaired ? Color(hex: 0x16A34A) : Palette.slate)

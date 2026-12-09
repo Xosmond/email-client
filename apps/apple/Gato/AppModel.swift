@@ -91,6 +91,16 @@ final class AppModel {
         }
     }
     private(set) var pushToken: Data?
+
+    /// Load remote images automatically, except for messages in Junk/Spam. Hidden 1×1 trackers
+    /// are removed either way. Off: ask per message or sender, as before.
+    var loadRemoteImages: Bool {
+        didSet {
+            guard loadRemoteImages != oldValue else { return }
+            SharedContainer.defaults.set(loadRemoteImages, forKey: "loadRemoteImages")
+            cloud?.didChange(.remoteImages, to: loadRemoteImages ? "1" : "0")
+        }
+    }
     var pendingPairLink: String?
 
     var isSample: Bool { mode == .sample }
@@ -98,6 +108,7 @@ final class AppModel {
     private init() {
         previewMode = PreviewMode(rawValue: SharedContainer.defaults.string(forKey: "previewMode") ?? "") ?? .full
         senderName = UserDefaults.standard.string(forKey: "senderName") ?? ""
+        loadRemoteImages = SharedContainer.defaults.object(forKey: "loadRemoteImages") as? Bool ?? true
         let wantsSample = UserDefaults.standard.bool(forKey: "GatoSampleData")
             || ProcessInfo.processInfo.environment["GATO_SAMPLE"] == "1"
         if wantsSample {
@@ -404,6 +415,7 @@ final class AppModel {
                 switch setting {
                 case .previewMode: if let mode = PreviewMode(rawValue: value) { previewMode = mode }
                 case .senderName: senderName = value
+                case .remoteImages: loadRemoteImages = value == "1"
                 }
             },
             onAccountsAdded: { [weak self] in
@@ -419,6 +431,7 @@ final class AppModel {
         var local: [CloudSetting: String] = [:]
         if SharedContainer.defaults.string(forKey: "previewMode") != nil { local[.previewMode] = previewMode.rawValue }
         if !senderName.isEmpty { local[.senderName] = senderName }
+        if SharedContainer.defaults.object(forKey: "loadRemoteImages") != nil { local[.remoteImages] = loadRemoteImages ? "1" : "0" }
         Task { await sync.start(local: local) }
     }
 
