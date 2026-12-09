@@ -30,10 +30,16 @@ struct ReaderView: View {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
                 }
             }
+            #if os(macOS)
+            .padding(.bottom, 24)
+            #else
             .padding(.bottom, 90)
+            #endif
         }
         .background(Palette.card.ignoresSafeArea())
+        #if os(iOS)
         .safeAreaInset(edge: .bottom, spacing: 0) { if let summary { bottomBar(summary) } }
+        #endif
         .navigationTitle("")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -272,6 +278,48 @@ struct ReaderView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        #if os(macOS)
+        // Mac: the reader's actions live in its toolbar, like Mail.
+        ToolbarItemGroup(placement: .navigation) {
+            if let s = summary {
+                Button { act(.archive, s) } label: { Label("Archivar", systemImage: "archivebox") }
+                    .help("Archivar")
+                Button { act(.delete, s) } label: { Label("Eliminar", systemImage: "trash") }
+                    .help("Eliminar")
+                Button { act(.spam, s) } label: { Label("Spam", systemImage: "exclamationmark.octagon") }
+                    .help("Marcar como spam")
+            }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            if let s = summary {
+                Button { compose(.reply, s) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
+                    .help("Responder")
+                Button { compose(.replyAll, s) } label: { Label("Responder a todos", systemImage: "arrowshape.turn.up.left.2") }
+                    .help("Responder a todos")
+                Button { compose(.forward, s) } label: { Label("Reenviar", systemImage: "arrowshape.turn.up.right") }
+                    .help("Reenviar")
+                Button {
+                    model.perform(s.message.isFlagged ? .unflag : .flag, messageIDs: [s.id], sourceFolderPath: folderPath)
+                } label: {
+                    Label(s.message.isFlagged ? "Quitar de destacados" : "Destacar", systemImage: s.message.isFlagged ? "star.fill" : "star")
+                }
+                .help(s.message.isFlagged ? "Quitar de destacados" : "Destacar")
+                Menu {
+                    Button("Marcar como no leído", systemImage: "envelope.badge") {
+                        model.perform(.markUnread, messageIDs: [s.id], sourceFolderPath: folderPath)
+                        goBack()
+                    }
+                    Button("Copiar dirección del remitente", systemImage: "doc.on.doc") { copy(s.message.fromAddress) }
+                    Divider()
+                    Button("Posponer…", systemImage: "clock") {}.disabled(true)
+                    Button("Mover a…", systemImage: "folder") {}.disabled(true)
+                } label: {
+                    Label("Más acciones", systemImage: "ellipsis.circle")
+                }
+                .help("Más acciones")
+            }
+        }
+        #else
         ToolbarItemGroup(placement: .primaryAction) {
             Button { step(-1) } label: { Image(systemName: "chevron.up") }
                 .accessibilityLabel("Correo anterior")
@@ -298,6 +346,7 @@ struct ReaderView: View {
             }
             .accessibilityLabel("Más acciones")
         }
+        #endif
     }
 
     private var index: Int? { neighbours.firstIndex { $0.id == messageID } }

@@ -115,13 +115,7 @@ struct MailboxesView: View {
         .task(id: model.revision) { reloadCounts() }
     }
 
-    private func open(_ route: Route) {
-        #if os(macOS)
-        model.path = [route]
-        #else
-        model.path.append(route)
-        #endif
-    }
+    private func open(_ route: Route) { model.show(route) }
 
     private func reloadCounts() {
         counts = [.inbox: model.unreadCount(.inbox), .starred: model.unreadCount(.starred), .drafts: model.unreadCount(.drafts)]
@@ -158,7 +152,7 @@ struct MailboxesView: View {
                 Text(a.email).font(.system(size: 12)).foregroundStyle(Palette.mute).lineLimit(1)
             }
             Spacer(minLength: 6)
-            let (text, tone) = status(for: a)
+            let (text, tone) = model.pushStatus(for: a)
             StatusPill(text: text, tone: tone)
             Text(accountUnread[a.id].flatMap { $0 > 0 ? "\($0)" : nil } ?? "")
                 .font(.system(size: 14)).foregroundStyle(Palette.mute)
@@ -167,13 +161,15 @@ struct MailboxesView: View {
         .frame(minHeight: 40)
         .contentShape(Rectangle())
     }
+}
 
+extension AppModel {
     /// "Push" when the relay watches it with IDLE, "2 min" when it polls, errors otherwise.
-    private func status(for a: Account) -> (String, StatusPill.Tone) {
-        if case let .error(message)? = model.accountStates[a.id] { return (message.count > 18 ? "Error" : message, .error) }
+    func pushStatus(for a: Account) -> (String, StatusPill.Tone) {
+        if case let .error(message)? = accountStates[a.id] { return (message.count > 18 ? "Error" : message, .error) }
         guard a.relayEnabled else { return ("Local", .neutral) }
-        guard model.relayPaired else { return ("Sin push", .neutral) }
-        switch model.relayState(for: a)?.state {
+        guard relayPaired else { return ("Sin push", .neutral) }
+        switch relayState(for: a)?.state {
         case "idle": return ("Push", .ok)
         case "polling": return ("2 min", .warn)
         case "connecting": return ("Conectando", .warn)

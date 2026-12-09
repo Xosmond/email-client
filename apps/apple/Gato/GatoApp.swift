@@ -22,7 +22,8 @@ struct GatoApp: App {
                     // by ASWebAuthenticationSession and never reaches here.
                     if url.host == "pair" {
                         model.pendingPairLink = url.absoluteString
-                        model.path = [.mailbox(.inbox, accountID: nil), .relay]
+                        model.path = [.mailbox(.inbox, accountID: nil)]
+                        model.show(.relay)
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -35,7 +36,13 @@ struct GatoApp: App {
                 .task { openDebugMessageIfRequested() }
         }
         #if os(macOS)
-        .defaultSize(width: 1100, height: 760)
+        .defaultSize(width: 1280, height: 800)
+        #endif
+
+        #if os(macOS)
+        Settings {
+            MacSettingsView().environment(model)
+        }
         #endif
     }
 

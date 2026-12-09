@@ -164,6 +164,34 @@ final class AppModel {
 
     func account(_ id: String) -> Account? { accounts.first { $0.id == id } }
 
+    // MARK: - Navigation
+
+    /// Goes to a route. iPhone: pushes it. Mac (three panes): `path[0]` fills the list column and
+    /// `path[1]`, if any, the right column (a message or the relay), so a mailbox replaces the
+    /// whole path and a message or the relay replaces only the right column.
+    func show(_ route: Route) {
+        #if os(macOS)
+        switch route {
+        case .mailbox: path = [route]
+        case .message, .relay: path = [listRoute, route]
+        }
+        #else
+        path.append(route)
+        #endif
+    }
+
+    /// The mailbox shown in the list column on Mac.
+    var listRoute: Route {
+        if case .mailbox? = path.first { return path[0] }
+        return .mailbox(.inbox, accountID: nil)
+    }
+
+    /// The message open in the reader, if any.
+    var selectedMessageID: Int64? {
+        if case let .message(id, _)? = path.last { return id }
+        return nil
+    }
+
     // MARK: - Queries
 
     func summaries(_ mailbox: UnifiedMailbox, accountID: String?, filter: InboxFilter) -> [MessageSummary] {
