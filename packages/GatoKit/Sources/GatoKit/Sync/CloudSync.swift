@@ -39,6 +39,8 @@ public final class InMemoryCloudStore: CloudKeyValueStore {
 /// Preferences shared between devices.
 public enum CloudSetting: String, CaseIterable, Sendable {
     case previewMode, senderName
+    /// "1" / "0": load remote images automatically (except in spam).
+    case remoteImages
     var key: String { "setting.\(rawValue)" }
 }
 

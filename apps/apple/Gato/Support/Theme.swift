@@ -63,17 +63,20 @@ extension Color {
     }
 
     init(hexString: String) {
-        let clean = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        var clean = Substring(hexString)
+        while let c = clean.first, c == "#" || c == " " { clean = clean.dropFirst() }
         self.init(hex: UInt32(clean, radix: 16) ?? 0x4F46E5)
     }
 
+    /// Light/dark color. Both platform colors are built once: the provider runs on every
+    /// resolve (each row, each frame while scrolling), so it must only pick one.
     static func dynamic(light: UInt32, dark: UInt32) -> Color {
         #if canImport(UIKit)
-        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light)) })
+        let l = UIColor(Color(hex: light)), d = UIColor(Color(hex: dark))
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? d : l })
         #else
-        Color(NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(Color(hex: dark)) : NSColor(Color(hex: light))
-        })
+        let l = NSColor(Color(hex: light)), d = NSColor(Color(hex: dark))
+        return Color(NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? d : l })
         #endif
     }
 }
@@ -147,13 +150,18 @@ struct Tile: View {
 
 enum DateLabels {
     static let es = Locale(identifier: "es_MX")
+    // Built once: list rows format a date each time they appear while scrolling.
+    private static let clock = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()
+        .locale(Locale(identifier: "es_ES"))
+    private static let weekday = Date.FormatStyle.dateTime.weekday(.abbreviated).locale(es)
+    private static let dayMonth = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(es)
 
     /// Row time: "9:41" today/yesterday, "lun" this week, "12 nov" before.
     static func rowTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
-        if days <= 1 { return date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute().locale(Locale(identifier: "es_ES"))) }
-        if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated).locale(es)).replacingOccurrences(of: ".", with: "") }
-        return date.formatted(.dateTime.day().month(.abbreviated).locale(es)).replacingOccurrences(of: ".", with: "")
+        if days <= 1 { return date.formatted(clock) }
+        if days < 7 { return date.formatted(weekday).replacingOccurrences(of: ".", with: "") }
+        return date.formatted(dayMonth).replacingOccurrences(of: ".", with: "")
     }
 
     enum Section: String, CaseIterable { case today = "Hoy", yesterday = "Ayer", week = "Esta semana", older = "Anteriores" }
@@ -170,7 +178,7 @@ enum DateLabels {
 
     /// "hoy 7:58", "ayer 18:20", "lun 16:02", "12 nov 2025".
     static func readerTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let time = date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute().locale(Locale(identifier: "es_ES")))
+        let time = date.formatted(clock)
         switch section(date, now: now, calendar: calendar) {
         case .today: return "hoy \(time)"
         case .yesterday: return "ayer \(time)"

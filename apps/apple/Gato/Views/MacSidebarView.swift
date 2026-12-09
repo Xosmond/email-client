@@ -164,6 +164,11 @@ struct MacSettingsView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Section {
+                Toggle("Cargar imágenes remotas", isOn: $model.loadRemoteImages)
+                Text("Excepto en correos de spam. Al cargarlas, el remitente puede saber que abriste el correo. Los píxeles de rastreo ocultos se quitan siempre.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Section {
                 Picker("Vista previa de avisos", selection: $model.previewMode) {
                     ForEach(PreviewMode.allCases) { Text($0.title).tag($0) }
                 }

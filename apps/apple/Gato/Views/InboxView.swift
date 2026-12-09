@@ -8,6 +8,12 @@ struct InboxView: View {
 
     @Environment(AppModel.self) private var model
     @State private var items: [MessageSummary] = []
+    /// Section headers + messages, rebuilt only when `items` changes (not on every redraw).
+    @State private var rows: [Row] = []
+    #if os(macOS)
+    /// The Mac list's precomputed rows (see MacMessageList).
+    @State private var macItems: [MacListItem] = []
+    #endif
     @State private var unread = 0
     @State private var query = ""
     @State private var serverIDs: [Int64] = []
@@ -86,18 +92,30 @@ struct InboxView: View {
 
     private func reload() {
         let start = ContinuousClock.now
-        defer { Perf.log.debug("list reload rows=\(items.count) query=\(Perf.since(start))ms") }
         let trimmed = query.trimmingCharacters(in: .whitespaces)
+        let fresh: [MessageSummary]
         if trimmed.isEmpty {
-            items = model.summaries(mailbox, accountID: accountID, filter: model.filter)
+            fresh = model.summaries(mailbox, accountID: accountID, filter: model.filter)
         } else {
             // Local hits right away, plus whatever the servers found for this query.
             var seen = Set<Int64>()
-            items = (model.search(trimmed, accountID: accountID) + model.summaries(ids: serverIDs))
+            fresh = (model.search(trimmed, accountID: accountID) + model.summaries(ids: serverIDs))
                 .filter { seen.insert($0.id).inserted }
                 .sorted { $0.message.date > $1.message.date }
         }
+        // Many DB changes (a body saved by prefetch, another folder) leave this list as it was:
+        // don't hand the List a new array to diff while the user scrolls.
+        let changed = fresh != items
+        if changed {
+            items = fresh
+            #if os(macOS)
+            macItems = MacListItem.items(for: fresh)
+            #else
+            rows = Self.rows(for: fresh)
+            #endif
+        }
         unread = model.unreadCount(.inbox, accountID: accountID)
+        Perf.log.debug("list reload rows=\(fresh.count) changed=\(changed) query=\(Perf.since(start))ms")
     }
 
     // MARK: Header
@@ -134,7 +152,7 @@ struct InboxView: View {
         var kind: Kind
     }
 
-    private var rows: [Row] {
+    private static func rows(for items: [MessageSummary]) -> [Row] {
         var out: [Row] = []
         var last: DateLabels.Section?
         let now = Date()
@@ -154,6 +172,12 @@ struct InboxView: View {
             if items.isEmpty {
                 EmptyInbox(searching: !query.isEmpty, serverSearching: serverState == .searching)
             } else {
+                #if os(macOS)
+                MacMessageList(items: macItems, status: query.isEmpty ? nil : serverStatusText,
+                               searchingServer: serverState == .searching)
+                    // A new filter starts at the top instead of diffing against the old list.
+                    .id(model.filter)
+                #else
                 List {
                     if !query.isEmpty, let status = serverStatusText {
                         HStack(spacing: 8) {
@@ -190,6 +214,7 @@ struct InboxView: View {
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 1)
                 .refreshable { await model.refresh() }
+                #endif
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -197,7 +222,9 @@ struct InboxView: View {
         #if os(iOS)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
         #endif
+        #if os(iOS)
         .shadow(color: Palette.ink.opacity(0.04), radius: 0, y: -1)
+        #endif
         .padding(.top, 0)
     }
 
