@@ -22,20 +22,35 @@ struct RootView: View {
 
     @ViewBuilder
     private var content: some View {
-        @Bindable var model = model
         #if os(macOS)
+        // Three panes: mailboxes | list | reader (or the relay).
         NavigationSplitView {
-            MailboxesView()
-                .navigationSplitViewColumnWidth(min: 240, ideal: 270)
-        } detail: {
-            NavigationStack(path: Binding(
-                get: { Array(model.path.dropFirst()) },
-                set: { model.path = [model.path.first ?? .mailbox(.inbox, accountID: nil)] + $0 })) {
-                    destination(model.path.first ?? .mailbox(.inbox, accountID: nil))
-                        .navigationDestination(for: Route.self) { destination($0) }
+            MacSidebarView()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
+        } content: {
+            Group {
+                if case let .mailbox(mailbox, accountID) = model.listRoute {
+                    InboxView(mailbox: mailbox, accountID: accountID)
                 }
+            }
+            .id(model.listRoute)
+            .navigationSplitViewColumnWidth(min: 300, ideal: 370, max: 480)
+        } detail: {
+            Group {
+                switch model.path.count > 1 ? model.path.last : nil {
+                case let .message(id, folderPath)?:
+                    ReaderView(messageID: id, folderPath: folderPath).id(id)
+                case .relay?:
+                    RelayView()
+                default:
+                    NoMessageSelected()
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 420, ideal: 620)
         }
+        .frame(minWidth: 960, minHeight: 600)
         #else
+        @Bindable var model = model
         NavigationStack(path: $model.path) {
             MailboxesView()
                 .navigationDestination(for: Route.self) { destination($0) }

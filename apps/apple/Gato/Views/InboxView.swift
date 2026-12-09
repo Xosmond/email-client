@@ -28,7 +28,35 @@ struct InboxView: View {
     }
 
     var body: some View {
+        platformBody
+            .task(id: ReloadKey(revision: model.revision, filter: model.filter, query: query)) { reload() }
+            .task(id: query) { await searchServer() }
+    }
+
+    @ViewBuilder
+    private var platformBody: some View {
         @Bindable var model = model
+        #if os(macOS)
+        // Mac list column: title in the toolbar, search field and compose button there too.
+        VStack(spacing: 0) {
+            FilterChips(selection: $model.filter, unreadCount: unread)
+            Divider()
+            listCard
+        }
+        .background(Palette.card)
+        .navigationTitle(title)
+        .navigationSubtitle(subtitle)
+        .searchable(text: $query, placement: .toolbar,
+                    prompt: accountID == nil ? "Buscar en todas las cuentas" : "Buscar en esta cuenta")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.compose = ComposeDraft(accountID: accountID ?? model.accounts.first?.id) } label: {
+                    Label("Redactar", systemImage: "square.and.pencil")
+                }
+                .help("Redactar correo")
+            }
+        }
+        #else
         VStack(spacing: 0) {
             header
             FilterChips(selection: $model.filter, unreadCount: unread)
@@ -38,17 +66,12 @@ struct InboxView: View {
         .background(ZStack(alignment: .bottom) { Palette.ground; Palette.card.frame(height: 160) }.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .navigationTitle(title)
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
         .toolbar {
-            #if os(iOS)
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-            #endif
             ToolbarItem(placement: .primaryAction) { PushPill() }
         }
-        .task(id: ReloadKey(revision: model.revision, filter: model.filter, query: query)) { reload() }
-        .task(id: query) { await searchServer() }
+        #endif
     }
 
     private var title: String {
@@ -169,20 +192,22 @@ struct InboxView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.card)
+        #if os(iOS)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
+        #endif
         .shadow(color: Palette.ink.opacity(0.04), radius: 0, y: -1)
         .padding(.top, 0)
     }
 
     private func messageRow(_ s: MessageSummary) -> some View {
         Button {
-            model.path.append(.message(s.id, folderPath: s.folderPath))
+            model.show(.message(s.id, folderPath: s.folderPath))
         } label: {
             MessageRow(summary: s)
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets())
-        .listRowBackground(Palette.card)
+        .listRowBackground(model.selectedMessageID == s.id ? Palette.accentSoft : Palette.card)
         .listRowSeparatorTint(Palette.lines)
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         // Exactly Spam, Eliminar, Archivar from left to right; Archivar sits at the edge and is the full swipe.
@@ -423,7 +448,7 @@ struct PushPill: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button { model.path.append(.relay) } label: {
+        Button { model.show(.relay) } label: {
             let (text, tone): (String, StatusPill.Tone) = {
                 guard model.relayPaired else { return ("Sin push", .neutral) }
                 guard let status = model.relayStatus else { return model.relayError == nil ? ("Push", .ok) : ("Push sin conexión", .error) }
