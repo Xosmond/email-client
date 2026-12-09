@@ -24,6 +24,7 @@ export interface AccountRow {
   failures: number;
   next_check_at: number;
   lease_until: number;
+  unseen: number | null;
 }
 
 export interface NewAccount {
@@ -133,6 +134,17 @@ export async function updateSecret(db: D1Database, id: string, ct: string, nonce
 export async function setTokenCache(db: D1Database, id: string, ct: string | null, nonce: string | null, expiresAt: number | null): Promise<void> {
   await db.prepare("UPDATE accounts SET token_ct = ?2, token_nonce = ?3, token_expires_at = ?4 WHERE id = ?1")
     .bind(id, ct, nonce, expiresAt).run();
+}
+
+/** Stores the INBOX unread count a check just read. */
+export async function setUnseen(db: D1Database, id: string, unseen: number): Promise<void> {
+  await db.prepare("UPDATE accounts SET unseen = ?2 WHERE id = ?1").bind(id, unseen).run();
+}
+
+/** The app icon's badge: unread INBOX messages across enabled accounts (last known counts). */
+export async function badgeTotal(db: D1Database): Promise<number> {
+  const r = await db.prepare("SELECT COALESCE(SUM(unseen), 0) AS n FROM accounts WHERE enabled = 1").first<{ n: number }>();
+  return Number(r?.n ?? 0);
 }
 
 export async function getMailboxState(db: D1Database, id: string, mailbox: string): Promise<{ uidvalidity: number; last_uid: number } | null> {

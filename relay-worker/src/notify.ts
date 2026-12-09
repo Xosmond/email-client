@@ -1,11 +1,13 @@
 // Sends one alert to every registered device and records each attempt.
-import { buildPayload, providerToken, sendPush, testPayload, type Alert, type AlertContext, type Preview } from "./apns";
+import { badgePayload, buildPayload, providerToken, sendPush, testPayload, type Alert, type AlertContext, type Preview } from "./apns";
 import * as db from "./db";
 import type { Env } from "./env";
 import { isoNow } from "./util";
 
 const JWT_KEY = "apns_jwt";
 const JWT_MAX_AGE_MS = 50 * 60 * 1000;
+/** The badge every device was last sent, so an unchanged count is not pushed again. */
+export const BADGE_KEY = "badge_sent";
 
 export class Notifier {
   private bearer: string | null = null;
@@ -26,8 +28,11 @@ export class Notifier {
     return (this.bearer = fresh);
   }
 
-  /** Pushes to every device; returns how many APNs accepted. */
-  async send(accountId: string | null, uid: number | null, payloadFor: (p: Preview) => unknown): Promise<number> {
+  /**
+   * Pushes to every device; returns how many APNs accepted. `record: false` (badge-only pushes)
+   * keeps the history to alerts: only failures and unregistered devices are written.
+   */
+  async send(accountId: string | null, uid: number | null, payloadFor: (p: Preview) => unknown, record = true): Promise<number> {
     const devices = await db.listDevices(this.env.DB);
     if (devices.length === 0) return 0;
     if (!this.configured()) {
@@ -46,7 +51,7 @@ export class Notifier {
       const at = isoNow(this.now());
       if (outcome.kind === "sent") {
         delivered++;
-        await db.insertNotification(this.env.DB, accountId, uid, outcome.apnsId, "sent", at);
+        if (record) await db.insertNotification(this.env.DB, accountId, uid, outcome.apnsId, "sent", at);
       } else if (outcome.kind === "gone") {
         await db.deleteDevice(this.env.DB, d.apns_token);
         await db.insertNotification(this.env.DB, accountId, uid, null, `device_gone: ${outcome.reason}`, at);
@@ -57,8 +62,25 @@ export class Notifier {
     return delivered;
   }
 
-  notifyAlert(ctx: AlertContext, alert: Alert): Promise<number> {
-    return this.send(ctx.accountId, alert.uid, (p) => buildPayload(ctx, alert, p));
+  notifyAlert(ctx: AlertContext, alert: Alert, badge?: number): Promise<number> {
+    return this.send(ctx.accountId, alert.uid, (p) => buildPayload(ctx, alert, p, badge));
+  }
+
+  /** Sets the icon's number on every device if it changed since the last push that carried it. */
+  async syncBadge(): Promise<boolean> {
+    const total = await db.badgeTotal(this.env.DB);
+    const last = await db.getMeta(this.env.DB, BADGE_KEY);
+    if (last?.value === String(total)) return false;
+    if ((await db.listDevices(this.env.DB)).length === 0 || !this.configured()) return false;
+    // Nothing accepted (APNs or network down): leave the mark so the next run tries again.
+    if ((await this.send(null, null, () => badgePayload(total), false)) === 0) return false;
+    await this.badgeSent(total);
+    return true;
+  }
+
+  /** Remembers the badge every device now shows (after an alert or badge push carrying it). */
+  async badgeSent(total: number): Promise<void> {
+    await db.setMeta(this.env.DB, BADGE_KEY, String(total), this.now());
   }
 
   notifyTest(): Promise<number> {

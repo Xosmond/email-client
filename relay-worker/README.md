@@ -56,7 +56,10 @@ Todo desde `relay-worker/`. La sesión es la de `cf auth login`; no hace falta t
 
 ```bash
 cf d1 query <ID> --sql="$(sed '/^[[:space:]]*--/d' migrations/0001_init.sql)"
+cf d1 query <ID> --sql="$(sed '/^[[:space:]]*--/d' migrations/0002_unseen.sql)"
 ```
+
+**Actualizar un relay ya desplegado:** aplica primero las migraciones nuevas, una por una y en orden, y después haz el deploy. El código nuevo asume que el esquema ya está al día; si despliegas antes, las revisiones fallan y las cuentas quedan en `backoff` hasta que apliques la migración.
 
 **2. Deploy.** Primero el `--dry-run`, que no toca nada:
 

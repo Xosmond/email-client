@@ -2,6 +2,7 @@ import Foundation
 import GatoKit
 import Observation
 import SwiftUI
+import UserNotifications
 
 enum Route: Hashable {
     case mailbox(UnifiedMailbox, accountID: String?)
@@ -103,6 +104,13 @@ final class AppModel {
     }
     var pendingPairLink: String?
 
+    // Icon badge
+    /// The paired relay counts unread mail on the server and pushes the icon's number to every
+    /// device. False for `relay/`, which has no `/v1/check`: then the icon shows the local count.
+    private var relayHandlesBadge = true
+    private var localBadgeTask: Task<Void, Never>?
+    private var relayCheckTask: Task<Void, Never>?
+
     var isSample: Bool { mode == .sample }
 
     private init() {
@@ -147,6 +155,9 @@ final class AppModel {
             relayURL = secrets.relayConfiguration()?.baseURL
             relayPaired = relayURL != nil
             startCloudSync()
+            scheduleLocalBadge()
+            // At launch: the relay recounts now, or answers 404 (no badge support) → local count.
+            scheduleRelayCheck()
         } else {
             engine = nil
             cloud = nil
@@ -179,6 +190,7 @@ final class AppModel {
             revisionBumpScheduled = false
             revision += 1
             reloadAccounts()
+            scheduleLocalBadge()
         }
     }
 
@@ -282,7 +294,11 @@ final class AppModel {
             if mode == .sample {
                 for a in queued { if let id = a.id { try? store.completeAction(id: id) } }
             } else if let engine {
-                Task { await engine.drainActions() }
+                Task {
+                    await engine.drainActions()
+                    // Once the server has it, the relay recounts so every device's icon follows.
+                    if kind != .flag && kind != .unflag && kind != .markAnswered { scheduleRelayCheck() }
+                }
             }
         } catch {
             notice = error.localizedDescription
@@ -443,7 +459,10 @@ final class AppModel {
         relayURL = url
         relayPaired = url != nil
         relayStatus = nil
+        relayHandlesBadge = true
         if relayPaired { Task { await registerDeviceIfPossible() } }
+        scheduleLocalBadge()
+        scheduleRelayCheck()
     }
 
     // MARK: - Relay
@@ -483,6 +502,7 @@ final class AppModel {
         relayPaired = false
         relayURL = nil
         relayStatus = nil
+        scheduleLocalBadge()
     }
 
     func refreshRelayStatus() async {
@@ -526,6 +546,40 @@ final class AppModel {
                 preview: previewMode)
         } catch {
             relayError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Icon badge
+
+    /// Without a relay that counts on the server, the icon shows the local unread count. With
+    /// one, the relay's number wins: the app only holds the newest headers of each folder, so
+    /// its own count can be lower than the server's.
+    private func scheduleLocalBadge() {
+        guard mode == .live, !(relayPaired && relayHandlesBadge) else { return }
+        localBadgeTask?.cancel()
+        localBadgeTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !Task.isCancelled else { return }
+            try? await UNUserNotificationCenter.current().setBadgeCount(unreadCount(.inbox))
+        }
+    }
+
+    /// After a change reached the server (read, archived…): the relay recounts now and pushes
+    /// the number to every device. Debounced, so reading several in a row asks once.
+    private func scheduleRelayCheck() {
+        guard mode == .live, relayPaired, relayHandlesBadge else { return }
+        relayCheckTask?.cancel()
+        relayCheckTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled, let client = RelayService(secrets: secrets).client else { return }
+            do {
+                try await client.requestCheck()
+            } catch let RelayError.http(status, _, _) where status == 404 {
+                relayHandlesBadge = false
+                scheduleLocalBadge()
+            } catch {
+                // Offline or relay down: the next minute's check sends the number anyway.
+            }
         }
     }
 

@@ -27,7 +27,8 @@ function truncate(s: string, max: number): string {
   return chars.length <= max ? t : chars.slice(0, max - 1).join("") + "…";
 }
 
-export function buildPayload(ctx: AlertContext, alert: Alert, preview: Preview): Record<string, unknown> {
+/** `badge`: the icon's unread count to set with the alert (omitted when unknown). */
+export function buildPayload(ctx: AlertContext, alert: Alert, preview: Preview, badge?: number): Record<string, unknown> {
   let title: string;
   let body: string;
   if (alert.kind === "message") {
@@ -42,6 +43,7 @@ export function buildPayload(ctx: AlertContext, alert: Alert, preview: Preview):
   return {
     aps: {
       alert: { title, subtitle: ctx.label, body },
+      ...(badge === undefined ? {} : { badge }),
       "thread-id": `${ctx.accountId}:${ctx.mailbox}`,
       "mutable-content": 1,
       sound: "default",
@@ -51,6 +53,11 @@ export function buildPayload(ctx: AlertContext, alert: Alert, preview: Preview):
     uid: alert.uid,
     uidv: ctx.uidValidity,
   };
+}
+
+/** Only the icon's number: no banner, no sound, does not wake the app. */
+export function badgePayload(badge: number): Record<string, unknown> {
+  return { aps: { badge } };
 }
 
 export function testPayload(): Record<string, unknown> {
