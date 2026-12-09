@@ -85,6 +85,8 @@ struct InboxView: View {
     }
 
     private func reload() {
+        let start = ContinuousClock.now
+        defer { Perf.log.debug("list reload rows=\(items.count) query=\(Perf.since(start))ms") }
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
             items = model.summaries(mailbox, accountID: accountID, filter: model.filter)

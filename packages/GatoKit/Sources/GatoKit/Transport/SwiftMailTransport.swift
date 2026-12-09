@@ -12,6 +12,8 @@ public actor SwiftMailTransport: MailTransport {
     private var caps = TransportCapabilities()
     private var idleSession: IMAPIdleSession?
     private var selectedPath: String?
+    /// UIDVALIDITY of `selectedPath`, for `ensureSelected`.
+    private var selectedUIDValidity: UInt32?
 
     static let headerFields = ["References", "List-Unsubscribe"]
     static let headerOptions: FetchMessageInfoOptions = [.envelope, .internalDate, .flags, .size, .bodyStructure]
@@ -29,10 +31,15 @@ public actor SwiftMailTransport: MailTransport {
 
     public func connect() async throws {
         if let server, await server.isConnected { return }
+        // A real (re)connection: TLS + login + capabilities. Logged because it can hide behind
+        // an opened message after the Mac slept or the network changed.
+        var laps = Laps()
+        let reconnect = self.server != nil
         let server = IMAPServer(host: account.imapHost, port: account.imapPort, transportSecurity: .implicitTLS,
                                 certificateVerificationPolicy: trustSelfSigned ? .noVerification : .fullVerification,
                                 minimumCommandTimeoutSeconds: 20)
         try await server.connect()
+        laps.lap("tls")
         do {
             switch credential {
             case let .password(username, password):
@@ -46,6 +53,7 @@ public actor SwiftMailTransport: MailTransport {
             try? await server.disconnect()
             throw TransportError.authenticationFailed(String(describing: error))
         }
+        laps.lap("login")
         let raw = (try? await server.fetchCapabilities()) ?? []
         let names = Set(raw.map { $0.name.uppercased() })
         caps = TransportCapabilities(
@@ -61,6 +69,9 @@ public actor SwiftMailTransport: MailTransport {
         }
         self.server = server
         selectedPath = nil
+        selectedUIDValidity = nil
+        laps.lap("caps")
+        Perf.log.debug("imap \(reconnect ? "reconnect" : "connect", privacy: .public) host=\(self.account.imapHost, privacy: .public) \(laps.summary, privacy: .public)")
     }
 
     public func disconnect() async {
@@ -68,6 +79,7 @@ public actor SwiftMailTransport: MailTransport {
         if let server { try? await server.disconnect() }
         server = nil
         selectedPath = nil
+        selectedUIDValidity = nil
     }
 
     public func capabilities() async -> TransportCapabilities { caps }
@@ -118,6 +130,7 @@ public actor SwiftMailTransport: MailTransport {
         let server = try await connected()
         let sel = try await server.selectMailbox(path, enablingCondStore: caps.condstore)
         selectedPath = path
+        selectedUIDValidity = sel.uidValidity.value
         return FolderStatus(uidValidity: sel.uidValidity.value, uidNext: sel.uidNext.value, exists: sel.messageCount,
                             highestModseq: sel.highestModificationSequenceValue)
     }
@@ -127,6 +140,7 @@ public actor SwiftMailTransport: MailTransport {
         let r = try await server.selectMailbox(path, resyncingFromUIDValidity: uidValidity, modificationSequence: modseq)
         selectedPath = path
         let sel = r.selection
+        selectedUIDValidity = sel.uidValidity.value
         let vanished = (r.vanishedEarlier.toArray() + r.vanished.toArray()).map(\.value)
         var changed: [UInt32: MessageFlags] = [:]
         for (uid, flags) in r.changedFlags { changed[uid.value] = Self.flags(flags) }
@@ -249,14 +263,38 @@ public actor SwiftMailTransport: MailTransport {
         return out
     }
 
-    public func fetchRawMessage(uid: UInt32, maxBytes: Int) async throws -> Data {
+    public func ensureSelected(_ path: String) async throws -> UInt32 {
+        if let server, await server.isConnected, selectedPath == path, let selectedUIDValidity { return selectedUIDValidity }
+        return try await select(path).uidValidity
+    }
+
+    public func fetchRawMessage(uid: UInt32, maxBytes: Int, knownSize: Int?) async throws -> Data {
         let server = try await connected()
-        if let size = try await server.fetchMessageInfo(for: UID(uid), options: [.size])?.size, size > maxBytes {
-            throw TransportError.messageTooLarge(size)
+        var laps = Laps()
+        if let knownSize, knownSize > 0 {
+            if knownSize > maxBytes { throw TransportError.messageTooLarge(knownSize) }
+            laps.note("size=known")
+        } else {
+            if let size = try await server.fetchMessageInfo(for: UID(uid), options: [.size])?.size, size > maxBytes {
+                throw TransportError.messageTooLarge(size)
+            }
+            laps.lap("size")
         }
         let data = try await server.fetchRawMessage(identifier: UID(uid), timeoutSeconds: 120)
+        laps.lap("body")
+        Perf.log.debug("imap fetchRaw host=\(self.account.imapHost, privacy: .public) uid=\(uid) kb=\(Perf.kb(data.count)) \(laps.summary, privacy: .public)")
         guard data.count <= maxBytes else { throw TransportError.messageTooLarge(data.count) }
         return data
+    }
+
+    public func fetchRawMessages(uids: [UInt32]) async throws -> [UInt32: Data] {
+        guard !uids.isEmpty else { return [:] }
+        let server = try await connected()
+        var out: [UInt32: Data] = [:]
+        for try await (uid, data) in server.fetchRawMessages(using: UIDSet(uids.map(UID.init)), timeoutSeconds: 120) {
+            out[uid.value] = data
+        }
+        return out
     }
 
     // MARK: Changes

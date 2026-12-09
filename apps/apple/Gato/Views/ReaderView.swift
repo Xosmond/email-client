@@ -19,6 +19,8 @@ struct ReaderView: View {
     @State private var loadError: String?
     @State private var pendingLink: LinkInspection?
     @State private var neighbours: [MessageSummary] = []
+    /// Perf: when this message started opening, until its page first finishes loading.
+    @State private var openStart: ContinuousClock.Instant?
 
     var body: some View {
         ScrollView {
@@ -156,9 +158,13 @@ struct ReaderView: View {
     private func content(_ s: MessageSummary) -> some View {
         if let document {
             SecureMailView(messageID: messageID, document: document, store: model.store,
-                           contentHeight: $contentHeight) { url in
+                           contentHeight: $contentHeight, onLink: { url in
                 pendingLink = LinkSafety.inspect(url: url, linkText: sanitized?.links[url.absoluteString])
-            }
+            }, onFinish: {
+                guard let start = openStart else { return }
+                openStart = nil // only the first load; showing remote images reloads the page
+                Perf.log.debug("open msg=\(messageID) visible=\(Perf.since(start))ms")
+            })
             .frame(height: contentHeight)
             .padding(.top, 10)
         } else if let loadError {
@@ -375,28 +381,38 @@ struct ReaderView: View {
     // MARK: Loading
 
     private func load() async {
+        var laps = Laps()
+        openStart = laps.start
         loadError = nil
         guard let message = try? model.store.message(id: messageID), let account = model.account(message.accountID) else {
             loadError = "Este correo ya no está disponible."
             return
         }
         summary = MessageSummary(message: message, account: account, folderPath: folderPath)
+        laps.lap("local")
         if neighbours.isEmpty {
             neighbours = model.summaries(.inbox, accountID: nil, filter: .all)
         }
         allowRemote = (try? model.store.allowsRemoteImages(from: message.fromAddress)) ?? false
+        laps.lap("neighbours")
         if !message.isRead {
             model.perform(.markRead, messageIDs: [messageID], sourceFolderPath: folderPath)
         }
+        laps.lap("markRead")
+        laps.note((try? model.store.body(messageID: messageID)) == nil ? "body=server" : "body=cached")
         do {
             try await model.loadBodyIfNeeded(messageID)
         } catch {
             loadError = "No se pudo descargar el correo: \(error.localizedDescription)"
         }
+        laps.lap("download")
         body_ = try? model.store.body(messageID: messageID)
         attachments = (try? model.store.attachments(messageID: messageID)) ?? []
         writeAttachmentFiles()
+        laps.lap("attachments")
         rebuildDocument()
+        laps.lap("sanitize")
+        Perf.log.debug("open msg=\(messageID) \(laps.summary, privacy: .public)")
         // Keep header flags (star) in sync after local actions.
         if let fresh = try? model.store.message(id: messageID) { summary?.message = fresh }
     }

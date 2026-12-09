@@ -125,15 +125,12 @@ final class AppModel {
 
     private func configure() {
         observation?.cancel()
-        observation = store.observeChanges { [weak self] in
-            self?.revision += 1
-            self?.reloadAccounts()
-        }
+        observation = store.observeChanges { [weak self] in self?.scheduleRevisionBump() }
         reloadAccounts()
         if mode == .live {
             // Secrets saved before iCloud Keychain sync existed become synchronizable (once).
             if let keychain = secrets as? KeychainStore { _ = try? keychain.migrateToSynchronizable() }
-            engine = MailEngine(store: store, secrets: secrets, onState: { id, state in
+            engine = MailEngine(store: store, secrets: secrets, tuning: Self.syncTuning, onState: { id, state in
                 Task { @MainActor in AppModel.shared.accountStates[id] = state }
             })
             relayURL = secrets.relayConfiguration()?.baseURL
@@ -147,6 +144,31 @@ final class AppModel {
             relayStatus = SampleData.relayStatus()
         }
         revision += 1
+    }
+
+    /// Prefetch of recent inbox bodies, except on Low Data Mode networks.
+    private static var syncTuning: SyncTuning {
+        var t = SyncTuning()
+        t.prefetchCount = 200
+        t.prefetchAllowed = { !NetworkConditions.shared.isConstrained }
+        return t
+    }
+
+    private var revisionBumpScheduled = false
+
+    /// Coalesces DB change notifications into one list refresh a moment later. Refreshing the
+    /// lists runs on the main thread; done at once, it delayed the reader showing a message that
+    /// had just been downloaded (~300 ms measured), and prefetch writes in bursts.
+    private func scheduleRevisionBump() {
+        guard !revisionBumpScheduled else { return }
+        revisionBumpScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self else { return }
+            revisionBumpScheduled = false
+            revision += 1
+            reloadAccounts()
+        }
     }
 
     /// From the empty state: explore the UI with demo data (nothing is saved).

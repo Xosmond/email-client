@@ -485,21 +485,49 @@ public final class MailStore: Sendable {
     // MARK: - Bodies
 
     public func saveBody(messageID: Int64, parsed: ParsedMessage, rawSize: Int) throws {
+        try saveBodies([(messageID, parsed, rawSize)])
+    }
+
+    /// Stores several bodies in one transaction (prefetch), so the UI is notified once.
+    public func saveBodies(_ items: [(messageID: Int64, parsed: ParsedMessage, rawSize: Int)]) throws {
+        guard !items.isEmpty else { return }
         try writer.write { db in
-            try MessageBody(messageID: messageID, html: parsed.html, text: parsed.text, rawSize: Int64(rawSize)).save(db)
-            try db.execute(sql: "DELETE FROM attachments WHERE message_id = ?", arguments: [messageID])
-            for a in parsed.attachments + parsed.inlineParts {
-                var row = MailAttachment(messageID: messageID, partPath: a.partPath, filename: a.filename,
-                                         mimeType: a.mimeType, size: Int64(a.data.count), contentID: a.contentID,
-                                         isInline: a.isInline, data: a.data)
-                try row.insert(db)
+            for (messageID, parsed, rawSize) in items {
+                try MessageBody(messageID: messageID, html: parsed.html, text: parsed.text, rawSize: Int64(rawSize)).save(db)
+                try db.execute(sql: "DELETE FROM attachments WHERE message_id = ?", arguments: [messageID])
+                for a in parsed.attachments + parsed.inlineParts {
+                    var row = MailAttachment(messageID: messageID, partPath: a.partPath, filename: a.filename,
+                                             mimeType: a.mimeType, size: Int64(a.data.count), contentID: a.contentID,
+                                             isInline: a.isInline, data: a.data)
+                    try row.insert(db)
+                }
+                // Only touch the row when the list would show something new (preview, paperclip):
+                // an untouched row does not wake the UI's observation.
+                let hasAttachments = !parsed.attachments.isEmpty
+                try db.execute(sql: """
+                    UPDATE messages SET has_attachments = ?, preview = CASE WHEN preview = '' THEN ? ELSE preview END
+                    WHERE id = ? AND (has_attachments != ? OR (preview = '' AND ? != ''))
+                    """, arguments: [hasAttachments, parsed.previewText, messageID, hasAttachments, parsed.previewText])
+                let bodyText = parsed.text ?? parsed.html.map(HTMLSanitizer.plainText(fromHTML:)) ?? ""
+                try db.execute(sql: "UPDATE messages_fts SET body = ? WHERE rowid = ?", arguments: [bodyText, messageID])
             }
-            let preview = parsed.previewText
-            try db.execute(sql: """
-                UPDATE messages SET has_attachments = ?, preview = CASE WHEN preview = '' THEN ? ELSE preview END WHERE id = ?
-                """, arguments: [!parsed.attachments.isEmpty, preview, messageID])
-            let bodyText = parsed.text ?? parsed.html.map(HTMLSanitizer.plainText(fromHTML:)) ?? ""
-            try db.execute(sql: "UPDATE messages_fts SET body = ? WHERE rowid = ?", arguments: [bodyText, messageID])
+        }
+    }
+
+    /// Prefetch candidates: newest messages of a folder since `since`, without a stored body,
+    /// with a UID and at most `maxBytes` (size from the header sync; 0 = unknown, allowed).
+    public func bodyPrefetchCandidates(folderID: Int64, since: Date, maxBytes: Int64, limit: Int) throws
+        -> [(messageID: Int64, uid: Int64, size: Int64)] {
+        try writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT m.id, mf.uid, m.size FROM message_folders mf
+                JOIN messages m ON m.id = mf.message_id
+                LEFT JOIN bodies b ON b.message_id = m.id
+                WHERE mf.folder_id = ? AND mf.uid IS NOT NULL AND b.message_id IS NULL
+                  AND m.date >= ? AND m.size <= ?
+                ORDER BY m.date DESC LIMIT ?
+                """, arguments: [folderID, since, maxBytes, limit])
+                .map { (messageID: $0[0], uid: $0[1], size: $0[2]) }
         }
     }
 
