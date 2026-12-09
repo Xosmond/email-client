@@ -14,6 +14,8 @@
 	<array>
 		<string>group.dev.moscoso.gato</string>
 	</array>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)dev.moscoso.gato.shared</string>

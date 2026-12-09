@@ -51,15 +51,23 @@ extension SecretStore {
 
 /// Generic-password items, accessible after first unlock (so the notification extension can
 /// read them while the device is locked), shared through the Keychain access group.
+///
+/// With `synchronizable` (the default) items are written to iCloud Keychain, end-to-end
+/// encrypted by Apple, so the iPhone and the Mac share account secrets and the relay pairing.
+/// If iCloud Keychain is off they simply stay on the device. Reads and deletes match both
+/// synchronizable and device-only items, so secrets saved before sync existed keep working
+/// until `migrateToSynchronizable()` moves them.
 public struct KeychainStore: SecretStore {
     public static let service = "dev.moscoso.gato"
 
     /// `<TeamID>.dev.moscoso.gato.shared`. Read from the `GatoKeychainAccessGroup` Info.plist key,
     /// which the build fills from `$(AppIdentifierPrefix)`. Nil in unsigned builds.
     public let accessGroup: String?
+    public let synchronizable: Bool
 
-    public init(accessGroup: String? = KeychainStore.defaultAccessGroup) {
+    public init(accessGroup: String? = KeychainStore.defaultAccessGroup, synchronizable: Bool = true) {
         self.accessGroup = accessGroup
+        self.synchronizable = synchronizable
     }
 
     public static var defaultAccessGroup: String? {
@@ -70,19 +78,32 @@ public struct KeychainStore: SecretStore {
         return value
     }
 
-    private func baseQuery(_ key: String) -> [String: Any] {
+    /// `sync`: true / false matches only that kind of item; nil matches both.
+    private func baseQuery(_ key: String?, sync: Bool?) -> [String: Any] {
         var q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: key,
             kSecUseDataProtectionKeychain as String: true,
+            kSecAttrSynchronizable as String: sync.map { $0 as Any } ?? kSecAttrSynchronizableAny,
         ]
+        if let key { q[kSecAttrAccount as String] = key }
         if let accessGroup { q[kSecAttrAccessGroup as String] = accessGroup }
         return q
     }
 
+    private var accessibility: CFString {
+        // Synchronizable items cannot be ThisDeviceOnly.
+        synchronizable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    }
+
     public func data(for key: String) throws -> Data? {
-        var q = baseQuery(key)
+        // Prefer the item of the kind this store writes, then any other.
+        if let found = try copyData(baseQuery(key, sync: synchronizable)) { return found }
+        return try copyData(baseQuery(key, sync: !synchronizable))
+    }
+
+    private func copyData(_ query: [String: Any]) throws -> Data? {
+        var q = query
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
@@ -95,22 +116,55 @@ public struct KeychainStore: SecretStore {
     public func set(_ data: Data, for key: String) throws {
         let attrs: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: accessibility,
         ]
-        let status = SecItemUpdate(baseQuery(key) as CFDictionary, attrs as CFDictionary)
+        let query = baseQuery(key, sync: synchronizable)
+        let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
-            var add = baseQuery(key)
+            var add = query
             add.merge(attrs) { $1 }
             let addStatus = SecItemAdd(add as CFDictionary, nil)
             guard addStatus == errSecSuccess else { throw KeychainError.status(addStatus) }
         } else if status != errSecSuccess {
             throw KeychainError.status(status)
         }
+        // Drop a stale copy of the other kind so reads cannot return an old value.
+        let stale = SecItemDelete(baseQuery(key, sync: !synchronizable) as CFDictionary)
+        guard stale == errSecSuccess || stale == errSecItemNotFound else { throw KeychainError.status(stale) }
     }
 
     public func remove(_ key: String) throws {
-        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+        let status = SecItemDelete(baseQuery(key, sync: nil) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError.status(status) }
+    }
+
+    /// Rewrites every device-only item of this service as synchronizable. Idempotent and cheap
+    /// once done (the first query finds nothing). An item is deleted only after its synchronizable
+    /// copy was written, so a failure leaves the secret where it was. Returns how many moved.
+    @discardableResult
+    public func migrateToSynchronizable() throws -> Int {
+        guard synchronizable else { return 0 }
+        var q = baseQuery(nil, sync: false)
+        q[kSecReturnAttributes as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitAll
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return 0 }
+        guard status == errSecSuccess else { throw KeychainError.status(status) }
+        let keys = ((out as? [[String: Any]]) ?? []).compactMap { $0[kSecAttrAccount as String] as? String }
+        var moved = 0
+        for key in keys {
+            // If another device already synced a newer value, keep it and drop the local copy.
+            let local = try copyData(baseQuery(key, sync: false))
+            if try copyData(baseQuery(key, sync: true)) == nil, let local {
+                try set(local, for: key) // writes the synchronizable copy, then deletes the local one
+            } else {
+                let s = SecItemDelete(baseQuery(key, sync: false) as CFDictionary)
+                guard s == errSecSuccess || s == errSecItemNotFound else { throw KeychainError.status(s) }
+            }
+            moved += 1
+        }
+        return moved
     }
 }
 

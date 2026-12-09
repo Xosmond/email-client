@@ -50,6 +50,13 @@ struct RelayView: View {
                         .font(.system(size: 13))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 14)
+                    // The pairing travels in iCloud Keychain, so forgetting it is not per device.
+                    Text("También se olvida en tus otros dispositivos con el mismo iCloud.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.mute)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
                 }
             }
             .padding(.horizontal, 16)
