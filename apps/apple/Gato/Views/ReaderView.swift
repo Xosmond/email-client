@@ -20,6 +20,7 @@ struct ReaderView: View {
     @State private var files: [Int64: URL] = [:]
     @State private var loadError: String?
     @State private var pendingLink: LinkInspection?
+    @State private var showAddresses = false
     @State private var neighbours: [MessageSummary] = []
     /// Perf: when this message started opening, until its page first finishes loading.
     @State private var openStart: ContinuousClock.Instant?
@@ -93,12 +94,26 @@ struct ReaderView: View {
             }
             HStack(spacing: 10) {
                 AvatarView(address: MailAddressLike(key: m.fromAddress, initials: m.from.initials), size: 36)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(m.from.displayName).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Text("\(recipientsLabel(s)) · \(DateLabels.readerTime(m.date))")
-                        .font(.system(size: 12)).foregroundStyle(Palette.mute).lineLimit(1)
+                Button { showAddresses.toggle() } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(m.from.displayName).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Palette.mute)
+                        }
+                        Text("\(recipientsLabel(s)) · \(DateLabels.readerTime(m.date))")
+                            .font(.system(size: 12)).foregroundStyle(Palette.mute).lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .help(m.fromAddress)
+                .accessibilityHint("Muestra remitente, destinatarios y cuenta")
+                .popover(isPresented: $showAddresses, arrowEdge: .top) {
+                    AddressDetailsView(summary: s) { showAddresses = false }
+                        .presentationCompactAdaptation(.popover)
+                }
                 Spacer(minLength: 4)
                 HStack(spacing: 5) {
                     Circle().fill(Color(hexString: s.account.colorHex)).frame(width: 6, height: 6)
