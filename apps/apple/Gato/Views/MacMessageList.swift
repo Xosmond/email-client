@@ -71,6 +71,8 @@ struct MacMessageList: View {
     let searchingServer: Bool
 
     @Environment(AppModel.self) private var model
+    /// The list takes keyboard focus so ⌫ / ⌦ reach it (not while typing in the search field).
+    @FocusState private var focused: Bool
 
     static let rowHeight: CGFloat = 72
 
@@ -98,7 +100,10 @@ struct MacMessageList: View {
                             .padding(.bottom, 2)
                             .accessibilityAddTraits(.isHeader)
                     case let .message(row):
-                        Button { model.show(.message(row.id, folderPath: row.folderPath)) } label: {
+                        Button {
+                            focused = true
+                            model.show(.message(row.id, folderPath: row.folderPath))
+                        } label: {
                             MacMessageRow(row: row, selected: row.id == selected).equatable()
                         }
                         .buttonStyle(.plain)
@@ -108,6 +113,29 @@ struct MacMessageList: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onDeleteCommand { deleteSelected() }
+        .onAppear { focused = true }
+    }
+
+    /// ⌫ / ⌦: moves the open message to Trash and opens the next one (the previous one at the
+    /// end of the list), like the reader's Eliminar button.
+    private func deleteSelected() {
+        guard let id = model.selectedMessageID else { return }
+        let rows = items.compactMap { item -> MacMessageRowModel? in
+            if case let .message(row) = item.kind { return row }
+            return nil
+        }
+        guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
+        let next = rows.indices.contains(i + 1) ? rows[i + 1] : (i > 0 ? rows[i - 1] : nil)
+        model.perform(.delete, messageIDs: [id], sourceFolderPath: rows[i].folderPath)
+        if let next {
+            model.show(.message(next.id, folderPath: next.folderPath))
+        } else {
+            model.show(model.listRoute)
+        }
     }
 
     @ViewBuilder
